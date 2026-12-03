@@ -164,7 +164,20 @@ class LinkTest(WikiCase):
         return self.errors()
 
     def test_a_link_in_code_is_not_followed(self):
-        self.assertEqual(self.topic("Write `[text](missing.md)`.\n\n```markdown\n[example](does/not/exist.md)\n```"), [])
+        self.assertEqual(self.topic(
+            "Write `[text](missing.md)`.\n\n```markdown\n[example](does/not/exist.md)\n```\n\n"
+            "- A step:\n\n      [indented](code.md)\n\n  ```\n  [fenced](in-a-list.md)\n  ```\n\n"
+            "Not \\[a link\\](escaped.md), and a footnote[^1].\n\n[^1]: Done"
+        ), [])
+
+    def test_a_link_whose_text_wraps_is_checked_and_counts_as_evidence(self):
+        self.assertEqual(self.topic("See the [long\nwrapped text](missing-wrapped.md)."), ["dead link: missing-wrapped.md"])
+        self.add("topics/wrapped.md", page("topic", "Wrapped", "## Current model\n\nSee the [source of\nthe sync](../../../src/sync.py).\n"))
+        self.assertEqual([error for error in self.errors() if "evidence" in error], [])
+
+    def test_a_dead_image_and_a_dead_html_link_are_found(self):
+        errors = self.topic('![diagram](missing.png) <a href="missing-html.md">x</a> <img alt="a" src=\'missing.svg\'>')
+        self.assertEqual(errors, ["dead link: missing.png", "dead link: missing-html.md", "dead link: missing.svg"])
 
     def test_a_dead_link_is_found_in_every_form_github_renders(self):
         errors = self.topic(
@@ -249,6 +262,11 @@ class LogTest(WikiCase):
         code, out, _ = run(self.root, "log", "--message", "Use e.g. polling, i.e. no hooks. It is v1.2 now. Done.",
                            "--link", "https://example.com/1")
         self.assertEqual(code, 0, out)
+
+    def test_sentences_count_whatever_letter_they_start_with(self):
+        code, _, err = run(self.root, "log", "--message", "one. two. three. four.", "--link", "https://example.com/1")
+        self.assertEqual(code, 1)
+        self.assertIn("at most three sentences", err)
 
     def test_a_link_with_parentheses_is_accepted(self):
         code, _, _ = run(self.root, "log", "--message", "Named it.", "--link", "https://en.wikipedia.org/wiki/A_(b)")

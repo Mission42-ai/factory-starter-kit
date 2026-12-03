@@ -41,18 +41,20 @@ NEEDS_EVIDENCE = ("decision", "topic")
 RETIRED = ("superseded", "deprecated", "answered")  # history: kept, no longer checked against the code
 REQUIRED_FIELDS = ("type", "title", "description", "status")
 
-# A link target: <in angle brackets>, or bare with at most one level of parentheses.
-TARGET = r"(?:<(?P<angle>[^<>\n]*)>|(?P<bare>(?:[^\s()<>]|\([^\s()]*\))+))"
-TITLE = r"""(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?"""
-LINK_TEXT = r"\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]"
-LINK = re.compile(r"(?<!!)" + LINK_TEXT + r"\(\s*" + TARGET + TITLE + r"\s*\)")
-LINK_OPENING = re.compile(r"(?<!!)" + LINK_TEXT + r"\(")
-LINK_DEFINITION = re.compile(r"^ {0,3}\[[^\]\n]+\]:\s*" + TARGET + TITLE + r"\s*$", re.MULTILINE)
+# What follows "](" in a link: the target, <in angle brackets> or bare with at
+# most one level of parentheses, then an optional title, then ")".
+TARGET = r"(?:<(?P<angle>[^<>\n]*)>|(?P<bare>(?:[^\s()<>]|\([^\s()]*\))*))"
+TITLE = r"""(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?"""
+DESTINATION = re.compile(r"\s*" + TARGET + TITLE + r"\s*\)")
+LINK_DEFINITION = re.compile(r"^ {0,3}\[(?!\^)[^\]\n]+\]:\s*" + TARGET + TITLE + r"\s*$", re.MULTILINE)
+HTML_TARGET = re.compile(r"""<(?:a|img)\b[^<>]*?\b(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE)
+ESCAPED = re.compile(r"\\([\[\]()<>])")
+PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
 ISSUE_REFERENCE = re.compile(r"(?<![\w/])#\d+\b")
 COMMIT_REFERENCE = re.compile(r"`[0-9a-f]{7,40}`")
 LOG_ENTRY = re.compile(r"^- (\d{4}-\d{2}-\d{2}): (.+?) (\[[^\]]+\]\((?:[^\s()]|\([^\s()]*\))+\))$")
-# A sentence ends where the next one starts or the text ends. "e.g. this" ends none.
-SENTENCE_END = re.compile(r"[.!?](?=\s+[^a-z\s]|\s*$)")
+SENTENCE_END = re.compile(r"[.!?](?:\s|$)")
+ABBREVIATION = re.compile(r"\b(?:e\.g|i\.e|etc|vs|cf|approx)\.(?=\s+[a-z(])")
 
 POLICY = """---
 type: policy
@@ -129,23 +131,59 @@ def headings(body: str) -> list[str]:
     return [line[3:].strip() for line in body.splitlines() if line.startswith("## ")]
 
 
+def sentences(text: str) -> int:
+    """How many sentences the text has. "e.g. this" ends none."""
+    return len(SENTENCE_END.findall(ABBREVIATION.sub("", text)))
+
+
+def text_start(paragraph: str, closing: int) -> int | None:
+    """Where the link text that ends with the bracket at ``closing`` begins."""
+    depth = 0
+    for position in range(closing, -1, -1):
+        if paragraph[position] == "]":
+            depth += 1
+        elif paragraph[position] == "[":
+            depth -= 1
+            if depth == 0:
+                return position
+    return None
+
+
 def link_targets(text: str) -> tuple[list[str], list[str]]:
-    """The targets of all links in prose, and the links that could not be read.
+    """The targets of all links and images in prose, and the links that could not be read.
 
     Code is not prose: GitHub renders no link in a code span or a code block.
+    Every "](" that closes a link text is either read or reported, so a link
+    form this function does not know fails the validation instead of passing.
     """
-    text = checks.prose(text)
+    # An escaped bracket is text. Hide it while scanning; the mark is two characters wide like the escape.
+    text = ESCAPED.sub(lambda match: "\0" + chr(0xE000 + ord(match.group(1))), checks.prose(text))
+
+    def plain(target: str) -> str:
+        target = re.sub("\0(.)", lambda match: chr(ord(match.group(1)) - 0xE000), target)
+        return urllib.parse.unquote(target)
+
     targets, unreadable = [], []
-    read_at = set()
-    for pattern in (LINK, LINK_DEFINITION):
-        for match in pattern.finditer(text):
-            target = match.group("angle") if match.group("angle") is not None else match.group("bare")
+    for paragraph in PARAGRAPH_BREAK.split(text):
+        for joint in re.finditer(r"\]\(", paragraph):
+            start = text_start(paragraph, joint.start())
+            if start is None:
+                continue
+            destination = DESTINATION.match(paragraph, joint.end())
+            target = ""
+            if destination:
+                target = destination.group("angle") if destination.group("angle") is not None else destination.group("bare")
             if target.strip():
-                read_at.add(match.start())
-                targets.append(urllib.parse.unquote(target))
-    for match in LINK_OPENING.finditer(text):
-        if match.start() not in read_at:
-            unreadable.append(text[match.start():].splitlines()[0][:60])
+                targets.append(plain(target))
+            else:
+                shown = " ".join(plain(paragraph[start:joint.end() + 40]).split())
+                unreadable.append(shown[:70])
+    for match in LINK_DEFINITION.finditer(text):
+        target = match.group("angle") if match.group("angle") is not None else match.group("bare")
+        if target.strip():
+            targets.append(plain(target))
+    for match in HTML_TARGET.finditer(text):
+        targets.append(plain(match.group(1) if match.group(1) is not None else match.group(2)))
     return targets, unreadable
 
 
@@ -153,9 +191,11 @@ def local_links(page: Page) -> list[str]:
     """Link targets that point into the repository."""
     targets = []
     for target in link_targets(page.body)[0]:
-        if re.match(r"^[a-z][a-z0-9+.-]*:", target) or target.startswith("#"):
+        if re.match(r"^[a-z][a-z0-9+.-]*:", target) or target.startswith(("#", "//")):
             continue
-        targets.append(target.split("#", 1)[0])
+        target = re.split(r"[#?]", target, 1)[0]
+        if target:
+            targets.append(target)
     return targets
 
 
@@ -297,7 +337,7 @@ def validate(root: Path, base: str | None = None, today: datetime.date | None = 
             match = LOG_ENTRY.match(line)
             if not match:
                 findings.error(where, "a log entry is '- YYYY-MM-DD: text [label](link)' and ends with the link")
-            elif len(SENTENCE_END.findall(match.group(2))) > 3:
+            elif sentences(match.group(2)) > 3:
                 findings.error(where, "a log entry has at most three sentences")
 
     if base:
@@ -386,7 +426,7 @@ def command_log(root: Path, message: str, link: str, label: str | None) -> int:
         print("error: no wiki at docs/wiki; run 'wiki.py init' first", file=sys.stderr)
         return 1
     message = " ".join(message.split())
-    if len(SENTENCE_END.findall(message)) > 3:
+    if sentences(message) > 3:
         print("error: a log entry has at most three sentences", file=sys.stderr)
         return 1
     if not label:

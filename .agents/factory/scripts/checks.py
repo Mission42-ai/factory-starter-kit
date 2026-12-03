@@ -48,7 +48,7 @@ BOLD_LABEL = re.compile(r"^\s*\*\*[^*]+\*\*")
 CRITERIA_LABEL = "acceptance criteria"
 BOLD_LEVEL = 7  # a bold label ranks below every heading
 FENCE = re.compile(r"^ {0,3}(?P<marks>`{3,}|~{3,})")
-LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
+LIST_ITEM = re.compile(r"^ *(?:[-*+]|\d{1,9}[.)])(?P<gap> +|$)")
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\1(?!`)", re.DOTALL)
 
@@ -82,32 +82,36 @@ def without_blocks(text: str) -> str:
     kept: list[str] = []
     fence = ""  # the marks that opened the fenced block we are in
     code = False  # inside an indented code block
-    in_list = False
+    content = 0  # the column where the text of the innermost list item starts; 0 outside a list
     after_blank = True
     for line in (text or "").splitlines():
-        opening = FENCE.match(line)
+        line = line.expandtabs(4)
+        indent = len(line) - len(line.lstrip(" "))
+        marks = FENCE.match(line.lstrip(" "))
         if fence:
-            if opening and opening.group("marks").startswith(fence) and not line.strip().strip(fence[0]):
+            if marks and marks.group("marks").startswith(fence) and not line.strip().strip(fence[0]):
                 fence = ""
-        elif opening:
-            fence = opening.group("marks")
-        elif not line.strip():
+            continue
+        if not line.strip():
             kept.append("")
             after_blank = True
             continue
-        elif line.startswith(("    ", "\t")):
-            # Indented text after a blank line is code, unless it continues a list item.
-            code = code or (after_blank and not in_list)
-            if not code:
-                kept.append(line)
-        else:
-            code = False
-            if LIST_ITEM.match(line):
-                in_list = True
-            elif after_blank:
-                in_list = False
-            kept.append(line)
+        if after_blank and indent < content:
+            content = indent  # the innermost list item has ended
+        # Four columns deeper than the surrounding text is code after a blank
+        # line, and otherwise continues the paragraph above.
+        deep = indent >= content + 4
+        code = deep and (code or after_blank)
         after_blank = False
+        if code:
+            continue
+        if marks and not deep:
+            fence = marks.group("marks")
+            continue
+        item = LIST_ITEM.match(line)
+        if item:
+            content = item.end() if item.end() - item.start("gap") <= 4 and item.end() < len(line) else item.start("gap") + 1
+        kept.append(line)
     return HTML_COMMENT.sub("", "\n".join(kept))
 
 

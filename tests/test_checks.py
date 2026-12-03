@@ -90,6 +90,15 @@ class ClosingIssuesTest(unittest.TestCase):
         self.assertEqual(self.numbers("- Done.\n\n    Closes #7\n"), [7])
         self.assertEqual(self.numbers("Done.\n\n    Closes #7\n\nCloses #8\n"), [8])
 
+    def test_code_inside_a_list_item_is_code(self):
+        self.assertEqual(self.numbers("- Done.\n\n      Closes #7\n\n  Closes #8\n"), [8])
+        self.assertEqual(self.numbers("1. Done.\n\n   Closes #7\n\n       Closes #8\n"), [7])
+        self.assertEqual(self.numbers("- a\n  - b\n\n    ```\n    Closes #1\n\n    Closes #2\n    ```\n\n    Closes #3\n"), [3])
+        self.assertEqual(self.numbers("- Done.\n\nOver.\n\n    Closes #7\n"), [])
+
+    def test_a_deeply_indented_line_that_continues_a_paragraph_is_text(self):
+        self.assertEqual(self.numbers("This change\n        closes #7 for good.\n"), [7])
+
     def test_a_lone_backtick_hides_nothing_beyond_its_paragraph(self):
         self.assertEqual(self.numbers("A stray ` here.\n\nCloses #5\n\nAnother ` there."), [5])
 
