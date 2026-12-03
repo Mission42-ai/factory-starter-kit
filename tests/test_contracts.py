@@ -115,8 +115,11 @@ class KitTest(unittest.TestCase):
         self.assertEqual([p.name for p in (KIT / ".claude").iterdir()], ["skills"])
 
     def test_the_readme_states_the_limits_of_what_was_tested(self):
-        readme = (KIT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("untested outside its own repository", " ".join(readme.split()))
+        readme = " ".join((KIT / "README.md").read_text(encoding="utf-8").split())
+        self.assertIn("No project outside this repository has used the kit yet", readme)
+        self.assertIn("## What the trials covered", readme)
+        self.assertIn("### Not exercised", readme)
+        self.assertTrue((KIT / "docs" / "full-run.md").is_file())
 
 
 if __name__ == "__main__":
