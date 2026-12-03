@@ -157,6 +157,12 @@ def session_prompt(root: Path, purpose: str, address: str | None) -> str:
     return prompt.replace(placeholders[0], address) if placeholders else prompt
 
 
+def labels(root: Path) -> list[dict[str, str]]:
+    """The labels of the loop, with the meaning from the contracts as description."""
+    contracts = read_text(root / FACTORY_DIR / "contracts.md")
+    return [{"name": row[0].strip("`"), "description": row[1][:100]} for row in read_table(contracts, "Labels")]
+
+
 def finding_categories(root: Path) -> list[str]:
     contracts = read_text(root / FACTORY_DIR / "contracts.md")
     return [row[0].strip("`") for row in read_table(contracts, "Finding categories")]
@@ -238,6 +244,7 @@ def main(argv: list[str] | None = None) -> int:
     prompt = commands.add_parser("prompt", help="print the fixed prompt that starts a session")
     prompt.add_argument("purpose", help="implement, review, steward or dream")
     prompt.add_argument("address", nargs="?", help="URL of the issue or pull request, where the prompt names one")
+    commands.add_parser("labels", help="print the labels the loop needs as JSON")
     verdict = commands.add_parser("verdict", help="parse a review verdict comment into JSON")
     verdict.add_argument("file", nargs="?", help="file with the comment text; standard input if omitted")
     args = parser.parse_args(argv)
@@ -248,6 +255,9 @@ def main(argv: list[str] | None = None) -> int:
             print("\n".join(lines) if lines else "No skills found.")
         elif args.command == "prompt":
             print(session_prompt(args.root, args.purpose.lower(), args.address))
+            problems = []
+        elif args.command == "labels":
+            print(json.dumps(labels(args.root), indent=2))
             problems = []
         else:
             text = read_text(Path(args.file)) if args.file else sys.stdin.read()
