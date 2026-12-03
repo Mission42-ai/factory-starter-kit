@@ -53,7 +53,8 @@ Formats are defined in `.agents/factory/contracts.md`. Read it first.
 6. **Propose it.** Create an issue titled `Dream: <pattern>` that states the
    pattern, how often it occurred, the links to every occurrence, and
    acceptance criteria for the change. Then make the change on the issue's
-   branch and open a pull request with the same title that closes the issue.
+   branch, in a worktree of your own, and open a pull request with the same
+   title that closes the issue.
    In the same pull request, add an entry to `dream-state.json`:
 
    ```json
