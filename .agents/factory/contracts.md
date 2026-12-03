@@ -38,6 +38,23 @@ assumptions. It does not prescribe a technical design.
 The description closes exactly one issue with a closing keyword, for example
 `Closes #12`, and states the evidence for each acceptance criterion.
 
+## Checks
+
+Every pull request carries three commit statuses on its head commit, written
+by the `factory-checks` workflow:
+
+| Status | Green when |
+|---|---|
+| `factory/links-issue` | The description closes exactly one issue. |
+| `factory/criteria` | That issue has acceptance criteria and none is open, except time-based ones on a program. |
+| `factory/review-verdict` | The newest verdict judges the head commit and is a `pass`. |
+
+A red status says in its description what to do next. To judge a pull request
+without waiting for the workflow, run
+`python3 .agents/factory/scripts/checks.py <check> --pr <number>`, where
+`<check>` is the part after `factory/`. Only a verdict written by someone with
+write access to the repository counts.
+
 ## Review verdict
 
 One comment on the pull request, written by a session that did not write the

@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""Factory start checks for pull requests.
+
+Each check judges one pull request and reports the result as a commit status
+named ``factory/<check>`` on the head commit:
+
+    links-issue      the description closes exactly one issue
+    criteria         that issue has no open acceptance criterion
+    review-verdict   a pass verdict exists for the head commit
+
+In GitHub Actions the script reads the event and judges every pull request the
+event concerns. Locally, judge one pull request without writing anything:
+
+    python3 .agents/factory/scripts/checks.py criteria --pr 12
+
+Standard library only, Python 3.9 or newer. The formats are defined in
+``.agents/factory/contracts.md``.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import factory  # noqa: E402  (the sibling script)
+
+CONTEXT_PREFIX = "factory/"
+STATUS_LIMIT = 140
+TRUSTED_ASSOCIATIONS = ("OWNER", "MEMBER", "COLLABORATOR")
+CLOSING = re.compile(
+    r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+"
+    r"(?:(?P<repo>[\w.-]+/[\w.-]+)?#|https://github\.com/(?P<url_repo>[\w.-]+/[\w.-]+)/issues/)"
+    r"(?P<number>\d+)",
+    re.IGNORECASE,
+)
+CHECKBOX = re.compile(r"^\s*[-*] \[(?P<mark>[ xX])\] (?P<text>.*)$")
+DUE = re.compile(r"^\(due \d{4}-\d{2}-\d{2}\)")
+SECTION_START = re.compile(r"^\s*(#{1,6}\s+.*|\*\*[^*]+\*\*.*)$")
+
+
+class Result:
+    """The outcome of one check for one pull request."""
+
+    def __init__(self, ok: bool, message: str):
+        self.ok = ok
+        self.message = message
+
+    @property
+    def state(self) -> str:
+        return "success" if self.ok else "failure"
+
+    def __repr__(self) -> str:
+        return f"Result({self.state}: {self.message})"
+
+
+# --- pure rules -------------------------------------------------------------
+
+
+def closing_issues(body: str, repository: str) -> list[int]:
+    """Numbers of the issues in ``repository`` that the description closes."""
+    numbers: list[int] = []
+    for match in CLOSING.finditer(body or ""):
+        named = match.group("repo") or match.group("url_repo")
+        if named and named.lower() != repository.lower():
+            continue
+        number = int(match.group("number"))
+        if number not in numbers:
+            numbers.append(number)
+    return numbers
+
+
+def criteria(body: str) -> list[tuple[bool, str]]:
+    """The checkboxes of the acceptance criteria section as (ticked, text)."""
+    boxes: list[tuple[bool, str]] = []
+    inside = False
+    for line in (body or "").splitlines():
+        if SECTION_START.match(line):
+            inside = "acceptance criteria" in line.lower()
+            continue
+        match = CHECKBOX.match(line)
+        if inside and match:
+            boxes.append((match.group("mark") != " ", match.group("text").strip()))
+    return boxes
+
+
+def judge_link(numbers: list[int], is_issue) -> Result:
+    """``is_issue(number)`` says whether the number is an issue of this repository."""
+    if not numbers:
+        return Result(False, "The description closes no issue. Add a line such as 'Closes #12' to it.")
+    if len(numbers) > 1:
+        listed = ", ".join(f"#{number}" for number in numbers)
+        return Result(False, f"The description closes {listed}. Close exactly one issue; split the work if needed.")
+    if not is_issue(numbers[0]):
+        return Result(False, f"#{numbers[0]} is not an issue of this repository. Close the issue this change is for.")
+    return Result(True, f"Closes #{numbers[0]}.")
+
+
+def judge_criteria(number: int, body: str, labels: list[str]) -> Result:
+    boxes = criteria(body)
+    if not boxes:
+        return Result(False, f"Issue #{number} has no acceptance criteria. Add them as checkboxes under 'Acceptance criteria'.")
+    timed = [text for ticked, text in boxes if not ticked and DUE.match(text)]
+    untimed = [text for ticked, text in boxes if not ticked and not DUE.match(text)]
+    if untimed:
+        return Result(
+            False,
+            f"{len(untimed)} acceptance criteria of issue #{number} are open. "
+            f"Tick each one with its evidence, or finish the work. First open: {untimed[0]}",
+        )
+    if timed and "program" not in labels:
+        return Result(
+            False,
+            f"Issue #{number} has a time-based criterion but is not a program. "
+            "Move the criterion to the program issue.",
+        )
+    waiting = f" {len(timed)} time-based criteria wait for their due date." if timed else ""
+    return Result(True, f"All acceptance criteria of issue #{number} are ticked.{waiting}")
+
+
+def judge_verdict(comments: list[dict], head: str, categories: list[str], review_prompt: str) -> Result:
+    """Judge the newest verdict comment written by someone with write access."""
+    start = f"Start a review session with: {review_prompt}"
+    verdicts = [
+        comment
+        for comment in comments
+        if factory.VERDICT_MARKER in (comment.get("body") or "")
+        and comment.get("author_association") in TRUSTED_ASSOCIATIONS
+    ]
+    if not verdicts:
+        return Result(False, f"No review verdict yet. {start}")
+    try:
+        verdict = factory.parse_verdict(verdicts[-1]["body"], categories)
+    except factory.FactoryError as error:
+        return Result(False, f"The newest verdict comment is malformed: {error}. {start}")
+    if verdict["commit"] != head:
+        return Result(
+            False,
+            f"The newest verdict judges {verdict['commit'][:7]}, the head commit is {head[:7]}. {start}",
+        )
+    if verdict["verdict"] != "pass":
+        blocking = sum(1 for finding in verdict["findings"] if finding["severity"] == "blocking")
+        return Result(
+            False,
+            f"Round {verdict['round']} found {blocking} blocking finding(s). "
+            "Fix them, push, then start a new review session.",
+        )
+    return Result(True, f"Round {verdict['round']} passed for {head[:7]}.")
+
+
+def affected_pulls(event_name: str, event: dict, repository: str, open_pulls) -> list[int]:
+    """Numbers of the pull requests an event concerns.
+
+    ``open_pulls()`` returns the open pull requests; it is only called for an
+    event on an issue.
+    """
+    if event_name in ("pull_request", "pull_request_target"):
+        return [event["pull_request"]["number"]]
+    issue = event.get("issue") or {}
+    if event_name == "issue_comment" and "pull_request" in issue:
+        return [issue["number"]] if issue.get("state") == "open" else []
+    if event_name in ("issues", "issue_comment") and issue:
+        return [
+            pull["number"]
+            for pull in open_pulls()
+            if issue["number"] in closing_issues(pull.get("body") or "", repository)
+        ]
+    return []
+
+
+# --- GitHub -----------------------------------------------------------------
+
+
+class GitHubError(Exception):
+    pass
+
+
+class GitHub:
+    """The few REST calls the checks need."""
+
+    def __init__(self, repository: str, token: str, api: str = "https://api.github.com"):
+        self.repository = repository
+        self.token = token
+        self.api = api.rstrip("/")
+
+    def request(self, method: str, path: str, data: dict | None = None):
+        request = urllib.request.Request(
+            f"{self.api}/repos/{self.repository}/{path}",
+            method=method,
+            data=json.dumps(data).encode() if data is not None else None,
+            headers={
+                "Authorization": f"Bearer {self.token}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+                "User-Agent": "factory-checks",
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return json.loads(response.read().decode() or "null")
+        except urllib.error.HTTPError as error:
+            if error.code == 404 and method == "GET":
+                return None
+            raise GitHubError(f"{method} {path} failed with HTTP {error.code}: {error.read().decode()[:200]}")
+        except urllib.error.URLError as error:
+            raise GitHubError(f"{method} {path} failed: {error.reason}")
+
+    def pages(self, path: str) -> list[dict]:
+        items: list[dict] = []
+        page = 1
+        while True:
+            separator = "&" if "?" in path else "?"
+            batch = self.request("GET", f"{path}{separator}per_page=100&page={page}") or []
+            items.extend(batch)
+            if len(batch) < 100:
+                return items
+            page += 1
+
+    def pull(self, number: int) -> dict | None:
+        return self.request("GET", f"pulls/{number}")
+
+    def issue(self, number: int) -> dict | None:
+        return self.request("GET", f"issues/{number}")
+
+    def comments(self, number: int) -> list[dict]:
+        return self.pages(f"issues/{number}/comments")
+
+    def open_pulls(self) -> list[dict]:
+        return self.pages("pulls?state=open")
+
+    def set_status(self, sha: str, context: str, result: Result, target_url: str | None) -> None:
+        description = result.message
+        if len(description) > STATUS_LIMIT:
+            description = description[: STATUS_LIMIT - 1].rstrip() + "…"
+        data = {"state": result.state, "context": context, "description": description}
+        if target_url:
+            data["target_url"] = target_url
+        self.request("POST", f"statuses/{sha}", data)
+
+
+# --- checks -----------------------------------------------------------------
+
+
+def closed_issue(github: GitHub, pull: dict) -> tuple[Result, dict | None]:
+    """Judge the link of a pull request and return the issue it closes."""
+    numbers = closing_issues(pull.get("body") or "", github.repository)
+    found: dict[int, dict | None] = {}
+
+    def is_issue(number: int) -> bool:
+        found[number] = github.issue(number)
+        return found[number] is not None and "pull_request" not in found[number]
+
+    result = judge_link(numbers, is_issue)
+    return result, found.get(numbers[0]) if result.ok else None
+
+
+def check_links_issue(github: GitHub, pull: dict, root: Path) -> Result:
+    return closed_issue(github, pull)[0]
+
+
+def check_criteria(github: GitHub, pull: dict, root: Path) -> Result:
+    link, issue = closed_issue(github, pull)
+    if issue is None:
+        return Result(False, f"No issue to read criteria from. {link.message}")
+    labels = [label["name"] for label in issue.get("labels", [])]
+    return judge_criteria(issue["number"], issue.get("body") or "", labels)
+
+
+def check_review_verdict(github: GitHub, pull: dict, root: Path) -> Result:
+    contracts = factory.read_text(root / factory.FACTORY_DIR / "contracts.md")
+    prompts = {row[0]: row[1].strip("`") for row in factory.read_table(contracts, "Session prompts")}
+    prompt = prompts["Review"].replace("<pull request URL>", pull["html_url"])
+    return judge_verdict(
+        github.comments(pull["number"]), pull["head"]["sha"], factory.finding_categories(root), prompt
+    )
+
+
+CHECKS = {
+    "links-issue": check_links_issue,
+    "criteria": check_criteria,
+    "review-verdict": check_review_verdict,
+}
+
+
+# --- command line -----------------------------------------------------------
+
+
+def local_token() -> str:
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        return token
+    try:
+        return subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        raise GitHubError("no token: set GITHUB_TOKEN or sign in with 'gh auth login'")
+
+
+def local_repository() -> str:
+    try:
+        url = subprocess.run(
+            ["git", "remote", "get-url", "origin"], capture_output=True, text=True, check=True
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        raise GitHubError("cannot read the 'origin' remote: pass --repo owner/name")
+    match = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?$", url)
+    if not match:
+        raise GitHubError(f"'{url}' is not a GitHub remote: pass --repo owner/name")
+    return match.group(1)
+
+
+def main(argv: list[str] | None = None, github: GitHub | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Factory start checks for pull requests.")
+    parser.add_argument("check", choices=sorted(CHECKS))
+    parser.add_argument("--pr", type=int, help="judge this pull request instead of reading an event")
+    parser.add_argument("--repo", help="owner/name; default: GITHUB_REPOSITORY or the 'origin' remote")
+    parser.add_argument("--set-status", action="store_true", help="with --pr: also write the commit status")
+    parser.add_argument("--root", type=Path, default=factory.default_root(), help="repository root")
+    args = parser.parse_args(argv)
+    environment = os.environ
+
+    try:
+        if github is None:
+            repository = args.repo or environment.get("GITHUB_REPOSITORY") or local_repository()
+            github = GitHub(repository, local_token(), environment.get("GITHUB_API_URL", "https://api.github.com"))
+        if args.pr is not None:
+            numbers, write = [args.pr], args.set_status
+        else:
+            event_path = environment.get("GITHUB_EVENT_PATH")
+            if not event_path:
+                parser.error("pass --pr, or run inside GitHub Actions")
+            event = json.loads(Path(event_path).read_text(encoding="utf-8"))
+            numbers = affected_pulls(environment.get("GITHUB_EVENT_NAME", ""), event, github.repository, github.open_pulls)
+            write = True
+        if not numbers:
+            print("This event concerns no open pull request.")
+            return 0
+
+        run_url = None
+        if environment.get("GITHUB_RUN_ID"):
+            server = environment.get("GITHUB_SERVER_URL", "https://github.com")
+            run_url = f"{server}/{github.repository}/actions/runs/{environment['GITHUB_RUN_ID']}"
+        failed = False
+        for number in numbers:
+            pull = github.pull(number)
+            if pull is None:
+                raise GitHubError(f"pull request #{number} does not exist in {github.repository}")
+            result = CHECKS[args.check](github, pull, args.root)
+            failed = failed or not result.ok
+            line = f"{CONTEXT_PREFIX}{args.check} on #{number} ({pull['head']['sha'][:7]}): {result.state}: {result.message}"
+            print(line)
+            if environment.get("GITHUB_STEP_SUMMARY"):
+                with open(environment["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                    summary.write(line + "\n\n")
+            if write:
+                github.set_status(pull["head"]["sha"], CONTEXT_PREFIX + args.check, result, run_url)
+    except (GitHubError, factory.FactoryError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    # With --pr the exit code is the verdict. For an event the commit status is
+    # the verdict: a job that failed here would stay red after the cause is gone.
+    return 1 if failed and args.pr is not None else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
