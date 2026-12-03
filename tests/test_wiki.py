@@ -226,6 +226,14 @@ class LinkTest(WikiCase):
             "a topic page must point to its evidence: a path, a commit, an issue or a pull request",
         ])
 
+    @unittest.skipIf(os.name == "nt", "creating a symbolic link needs extra rights on Windows")
+    def test_a_symbolic_link_that_points_outside_the_repository_leaves_it(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        os.symlink(write(Path(directory.name) / "notes.md", "x"), self.root / "src/notes.md")
+        self.assertEqual(self.topic("See [the notes](../../../src/notes.md)."),
+                         ["a link that leaves the repository: ../../../src/notes.md"])
+
     def test_a_link_with_a_fragment_and_a_query_resolves_without_a_warning(self):
         with warnings.catch_warnings():
             warnings.simplefilter("error")
