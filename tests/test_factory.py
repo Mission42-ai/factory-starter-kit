@@ -64,67 +64,19 @@ class BudgetTest(TemporaryProject):
         for description in (">-\n  Says hello.\n  Use when asked.", "Says hello.\n  Use when asked.", "|\n  Says hello."):
             write(self.root / ".agents/skills/hello/SKILL.md",
                   f"---\nname: hello\ndescription: {description}\n---\nHi.\n")
-            for command in (["budget"], ["stubs", "--check"], ["stubs", "--write"]):
-                code, _, err = run(self.root, *command)
-                self.assertEqual(code, 1, (description, command))
-                self.assertIn("'description' must be one non-empty line", err)
+            code, _, err = run(self.root, "budget")
+            self.assertEqual(code, 1, description)
+            self.assertIn("'description' must be one non-empty line", err)
 
     def test_a_quoted_description_may_start_with_any_character(self):
         self.skill("hello", 5, description='"> quoted, on one line"')
         self.assertEqual(run(self.root, "budget")[0], 0)
-        self.assertEqual(run(self.root, "stubs", "--write")[0], 0)
-        self.assertEqual(run(self.root, "stubs", "--check")[0], 0)
 
     def test_missing_front_matter_is_reported(self):
         write(self.root / ".agents/skills/hello/SKILL.md", "Just text.\n")
         code, _, err = run(self.root, "budget")
         self.assertEqual(code, 1)
         self.assertIn("front matter", err)
-
-
-class StubTest(TemporaryProject):
-    def stub(self, name: str = "hello") -> Path:
-        return self.root / ".claude/skills" / name / "SKILL.md"
-
-    def test_missing_stub_fails_the_check(self):
-        self.skill("hello", 5)
-        code, _, err = run(self.root, "stubs", "--check")
-        self.assertEqual(code, 1)
-        self.assertIn(".claude/skills/hello/SKILL.md: missing", err)
-
-    def test_write_creates_a_plain_file_that_points_to_the_skill(self):
-        self.skill("hello", 5)
-        self.assertEqual(run(self.root, "stubs", "--write")[0], 0)
-        self.assertFalse(self.stub().is_symlink())
-        text = self.stub().read_text(encoding="utf-8")
-        self.assertIn("name: hello\n", text)
-        self.assertIn("description: Says hello. Use when asked to greet.\n", text)
-        self.assertIn("`.agents/skills/hello/SKILL.md`", text)
-        self.assertEqual(run(self.root, "stubs", "--check")[0], 0)
-
-    def test_changed_description_makes_the_stub_stale(self):
-        self.skill("hello", 5)
-        run(self.root, "stubs", "--write")
-        self.skill("hello", 5, description="Something else.")
-        code, _, err = run(self.root, "stubs", "--check")
-        self.assertEqual(code, 1)
-        self.assertIn("differs from its skill", err)
-
-    def test_stub_of_a_removed_skill_is_reported_and_removed(self):
-        skill = self.skill("hello", 5)
-        run(self.root, "stubs", "--write")
-        skill.unlink()
-        code, _, err = run(self.root, "stubs", "--check")
-        self.assertEqual(code, 1)
-        self.assertIn("its skill no longer exists", err)
-        run(self.root, "stubs", "--write")
-        self.assertFalse(self.stub().exists())
-
-    def test_a_project_owned_claude_skill_is_left_alone(self):
-        own = write(self.stub("own"), skill_text("own", 5))
-        self.assertEqual(run(self.root, "stubs", "--check")[0], 0)
-        run(self.root, "stubs", "--write")
-        self.assertTrue(own.is_file())
 
 
 VERDICT = """<!-- factory:review-verdict -->

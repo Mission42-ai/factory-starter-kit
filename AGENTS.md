@@ -6,14 +6,13 @@ the files under `.agents/` are both the product and the rules for working here.
 - The kit must work in any GitHub project. Never name a private project, a
   customer or a person in it, not even as an example.
 - Python is standard library only and runs on Python 3.9.
-- Before you open a pull request, run:
-  `python3 -m unittest discover -s tests`,
-  `python3 .agents/factory/scripts/factory.py budget` and
-  `python3 .agents/factory/scripts/factory.py stubs --check`.
+- Before you open a pull request, run
+  `python3 -W error -m unittest discover -s tests` and
+  `python3 .agents/factory/scripts/factory.py budget`.
 - A path that a project should receive is listed in
   `.agents/factory/manifest.json`.
-- After changing a skill's name or description, run
-  `python3 .agents/factory/scripts/factory.py stubs --write`.
+- `AGENTS.md` and `.agents/` are the source. `CLAUDE.md` and
+  `.claude/skills` are links to them; never put a file of their own there.
 
 <!-- factory:start -->
 ## Factory loop

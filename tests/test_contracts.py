@@ -1,9 +1,11 @@
 """The contracts file is the single source: these tests keep it that way."""
 import json
+import os
 import re
 import unittest
+from pathlib import Path
 
-from helpers import KIT, factory, installer
+from helpers import KIT, factory, installer, link_target
 
 CONTRACTS = KIT / ".agents/factory/contracts.md"
 SINGLE_SOURCE = [
@@ -18,7 +20,9 @@ SINGLE_SOURCE = [
 
 
 def markdown_files():
-    return [p for p in KIT.rglob("*.md") if ".git" not in p.relative_to(KIT).parts]
+    # CLAUDE.md and .claude/skills are links to files this list already holds.
+    return [p for p in KIT.rglob("*.md")
+            if not {".git", ".claude"} & set(p.relative_to(KIT).parts) and p.name != "CLAUDE.md"]
 
 
 class ContractsTest(unittest.TestCase):
@@ -82,7 +86,13 @@ class KitTest(unittest.TestCase):
     def test_the_kit_follows_its_own_agents_block(self):
         block = (KIT / ".agents/factory/AGENTS.block.md").read_text(encoding="utf-8")
         self.assertIn(block, (KIT / "AGENTS.md").read_text(encoding="utf-8"))
-        self.assertEqual((KIT / "CLAUDE.md").read_text(encoding="utf-8").split(), ["@AGENTS.md"])
+
+    def test_claude_code_reads_the_shared_files_through_two_links(self):
+        self.assertEqual(link_target(KIT / "CLAUDE.md"), "AGENTS.md")
+        self.assertEqual(link_target(KIT / ".claude/skills"), "../.agents/skills")
+        self.assertFalse((KIT / ".claude").is_symlink())
+        self.assertEqual(installer.manifest_links(KIT),
+                         {Path("CLAUDE.md"): "AGENTS.md", Path(".claude/skills"): "../.agents/skills"})
 
     def test_every_budget_is_a_positive_whole_number(self):
         budgets = json.loads((KIT / ".agents/factory/budgets.json").read_text(encoding="utf-8"))
@@ -92,12 +102,17 @@ class KitTest(unittest.TestCase):
 
     def test_the_kit_passes_its_own_checks(self):
         self.assertEqual(factory.check_budgets(KIT)[1], [])
-        self.assertEqual(factory.check_stubs(KIT), [])
 
-    def test_the_repository_holds_no_links(self):
-        for path in KIT.rglob("*"):
-            if ".git" not in path.relative_to(KIT).parts:
-                self.assertFalse(path.is_symlink(), path)
+    def test_the_repository_holds_no_other_link_and_no_stub(self):
+        links = []
+        for directory, directories, names in os.walk(KIT):
+            if ".git" in Path(directory).relative_to(KIT).parts:
+                continue
+            links.extend(Path(directory, name).relative_to(KIT).as_posix()
+                         for name in directories + names if Path(directory, name).is_symlink())
+        # A checkout without link support holds none; one with it holds exactly these two.
+        self.assertIn(sorted(links), ([], [".claude/skills", "CLAUDE.md"]))
+        self.assertEqual([p.name for p in (KIT / ".claude").iterdir()], ["skills"])
 
     def test_the_readme_states_the_limits_of_what_was_tested(self):
         readme = (KIT / "README.md").read_text(encoding="utf-8")

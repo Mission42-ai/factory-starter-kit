@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent
@@ -22,6 +24,24 @@ def load(name: str, relative: str):
 
 factory = load("factory", ".agents/factory/scripts/factory.py")
 installer = load("installer", "install.py")
+
+
+def link_target(path: Path) -> str:
+    """Where a link of the kit points. A checkout without link support, as on
+    Windows by default, holds a small file with the target instead."""
+    if path.is_symlink():
+        return Path(os.readlink(path)).as_posix()
+    return path.read_text(encoding="utf-8").strip()
+
+
+def can_link() -> bool:
+    """Whether this system lets the tests create a symbolic link."""
+    with tempfile.TemporaryDirectory() as directory:
+        try:
+            os.symlink("target", Path(directory) / "link")
+        except (OSError, NotImplementedError):
+            return False
+    return True
 
 
 def write(path: Path, text: str) -> Path:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Factory helper: word budgets, Claude Code skill stubs and review verdicts.
+"""Factory helper: word budgets, session prompts and review verdicts.
 
 Standard library only, Python 3.9 or newer. The formats this script reads are
 defined in ``.agents/factory/contracts.md``; the script reads the tables there
@@ -14,9 +14,7 @@ import sys
 from pathlib import Path
 
 VERDICT_MARKER = "<!-- factory:review-verdict -->"
-STUB_MARKER = "<!-- factory:stub -->"
 SKILLS_DIR = Path(".agents") / "skills"
-STUBS_DIR = Path(".claude") / "skills"
 FACTORY_DIR = Path(".agents") / "factory"
 DESCRIPTION_LIMIT = 1024
 
@@ -38,10 +36,9 @@ def read_text(path: Path) -> str:
 
 
 class Skill:
-    def __init__(self, name: str, description: str, raw_description: str, body: str):
+    def __init__(self, name: str, description: str, body: str):
         self.name = name
         self.description = description
-        self.raw_description = raw_description
         self.body = body
 
     @property
@@ -97,7 +94,7 @@ def read_skills(root: Path) -> list[Skill]:
             raise FactoryError(f"{source}: 'description' must be one non-empty line")
         if len(description) > DESCRIPTION_LIMIT:
             raise FactoryError(f"{source}: 'description' is longer than {DESCRIPTION_LIMIT} characters")
-        skills.append(Skill(name, description, raw_description, body))
+        skills.append(Skill(name, description, body))
     return skills
 
 
@@ -122,67 +119,6 @@ def check_budgets(root: Path) -> tuple[list[str], list[str]]:
         if skill.words > budget:
             problems.append(f"{skill.name}: {skill.words} words, budget is {budget}")
     return lines, problems
-
-
-# --- Claude Code stubs ----------------------------------------------------
-
-
-def stub_text(skill: Skill) -> str:
-    return (
-        "---\n"
-        f"name: {skill.name}\n"
-        f"description: {skill.raw_description}\n"
-        "---\n"
-        f"{STUB_MARKER}\n"
-        f"Read `.agents/skills/{skill.name}/SKILL.md` in this repository and follow it.\n"
-        "That file is the skill. This file only makes it visible to Claude Code.\n"
-    )
-
-
-def stub_state(root: Path) -> tuple[dict[Path, str], list[Path]]:
-    """Return the stubs that must exist and the generated stubs without a skill."""
-    expected = {
-        root / STUBS_DIR / skill.name / "SKILL.md": stub_text(skill)
-        for skill in read_skills(root)
-    }
-    orphans = []
-    stubs_dir = root / STUBS_DIR
-    if stubs_dir.is_dir():
-        for path in sorted(stubs_dir.glob("*/SKILL.md")):
-            if path not in expected and STUB_MARKER in read_text(path):
-                orphans.append(path)
-    return expected, orphans
-
-
-def check_stubs(root: Path) -> list[str]:
-    expected, orphans = stub_state(root)
-    problems = []
-    for path, text in expected.items():
-        relative = path.relative_to(root).as_posix()
-        if not path.is_file():
-            problems.append(f"{relative}: missing")
-        elif read_text(path) != text:
-            problems.append(f"{relative}: differs from its skill")
-    problems.extend(f"{path.relative_to(root).as_posix()}: its skill no longer exists" for path in orphans)
-    return problems
-
-
-def write_stubs(root: Path) -> list[str]:
-    expected, orphans = stub_state(root)
-    changed = []
-    for path, text in expected.items():
-        if path.is_file() and read_text(path) == text:
-            continue
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(text)
-        changed.append(f"wrote {path.relative_to(root).as_posix()}")
-    for path in orphans:
-        path.unlink()
-        if not any(path.parent.iterdir()):
-            path.parent.rmdir()
-        changed.append(f"removed {path.relative_to(root).as_posix()}")
-    return changed
 
 
 # --- contracts ------------------------------------------------------------
@@ -299,10 +235,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=default_root(), help="repository root")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("budget", help="check every skill against its word budget")
-    stubs = commands.add_parser("stubs", help="check or write the Claude Code skill stubs")
-    mode = stubs.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--check", action="store_true", help="fail when a stub is missing or stale")
-    mode.add_argument("--write", action="store_true", help="write missing or stale stubs")
     prompt = commands.add_parser("prompt", help="print the fixed prompt that starts a session")
     prompt.add_argument("purpose", help="implement, review, steward or dream")
     prompt.add_argument("address", nargs="?", help="URL of the issue or pull request, where the prompt names one")
@@ -314,13 +246,6 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "budget":
             lines, problems = check_budgets(args.root)
             print("\n".join(lines) if lines else "No skills found.")
-        elif args.command == "stubs" and args.write:
-            print("\n".join(write_stubs(args.root)) or "All stubs are current.")
-            problems = []
-        elif args.command == "stubs":
-            problems = check_stubs(args.root)
-            if not problems:
-                print("All stubs are current.")
         elif args.command == "prompt":
             print(session_prompt(args.root, args.purpose.lower(), args.address))
             problems = []
