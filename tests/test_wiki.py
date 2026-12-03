@@ -1,8 +1,10 @@
 import datetime
 import io
+import os
 import subprocess
 import tempfile
 import unittest
+import warnings
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -201,6 +203,33 @@ class LinkTest(WikiCase):
 
     def test_an_empty_target_is_an_error(self):
         self.assertEqual(len(self.topic("See [this](<>) and [that]().")), 2)
+
+    def outside_file(self) -> str:
+        """A file that exists next to the repository, as a relative link from a topic page."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        target = write(Path(directory.name) / "notes.md", "x")
+        return Path(os.path.relpath(target.resolve(), (self.wiki / "topics").resolve())).as_posix()
+
+    def test_a_link_that_leaves_the_repository_is_an_error_even_when_the_file_exists(self):
+        link = self.outside_file()
+        self.assertEqual(self.topic(f"See [the notes]({link}) and [more](/../{Path(link).name})."), [
+            f"a link that leaves the repository: {link}",
+            "a link that leaves the repository: /../notes.md",
+        ])
+
+    def test_a_link_that_leaves_the_repository_is_no_evidence(self):
+        link = self.outside_file()
+        self.add("topics/outside.md", page("topic", "Outside", f"## Current model\n\nSee [the notes]({link}).\n"))
+        self.assertEqual(self.errors(), [
+            f"a link that leaves the repository: {link}",
+            "a topic page must point to its evidence: a path, a commit, an issue or a pull request",
+        ])
+
+    def test_a_link_with_a_fragment_and_a_query_resolves_without_a_warning(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            self.assertEqual(self.topic("[a](../../../src/sync.py#L1) [b](../../../src/sync.py?plain=1#L2)"), [])
 
     def test_a_reference_in_code_is_no_evidence(self):
         self.add("decisions/polling.md", page("decision", "Polling", DECISION.replace("See #12.", "Run `fix #12` first.")))

@@ -81,9 +81,12 @@ code span or a code block is text: it is not followed and is no evidence.
 Every other link into the repository must lead to a file that exists,
 whatever its form: wrapped over two lines, with a title, in angle brackets,
 as an image, as an HTML `href` or `src`, or as a reference defined further
-down. A link the validator cannot read is an error. Note
-that GitHub turns every `#12` in prose into a link to that issue, so the
-validator counts it as a reference; write "step 1", not "step #1".
+down. A relative link that leaves the repository is an error, even when a
+file exists there; write a place outside the repository as a URL. A link to
+another wiki page is no evidence. A link the validator cannot read is an
+error. Note that GitHub turns every `#12` in prose into a link to that
+issue, so the validator counts it as a reference; write "step 1", not
+"step #1".
 
 ## Log
 
