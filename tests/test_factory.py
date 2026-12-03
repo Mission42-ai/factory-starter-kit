@@ -154,6 +154,15 @@ class VerdictTest(TemporaryProject):
         self.assertEqual([f["category"] for f in result["findings"]], ["correctness", "docs"])
         self.assertTrue(result["findings"][0]["text"].endswith("raises IndexError."))
 
+    def test_text_after_the_findings_is_not_part_of_the_last_finding(self):
+        result = self.parse(VERDICT + "\nAll tests passed locally.\n  Indented remark.\n")
+        self.assertEqual(len(result["findings"]), 2)
+        self.assertEqual(result["findings"][1]["text"], "The README does not mention the flag. Evidence: README.md.")
+
+    def test_a_finding_after_a_blank_line_still_counts(self):
+        text = VERDICT + "\n- [note] [scope] One more. Evidence: diff.\n"
+        self.assertEqual(len(self.parse(text)["findings"]), 3)
+
     def test_windows_line_endings_are_accepted(self):
         self.assertEqual(self.parse(VERDICT.replace("\n", "\r\n"))["round"], 2)
 

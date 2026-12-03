@@ -75,7 +75,8 @@ Round: 1
 ```
 
 `Verdict` is `pass` or `changes-required`. A `pass` has no `[blocking]`
-finding. Without findings the section says `None.` A verdict counts only for
+finding. Without findings the section says `None.` Other remarks go above
+`### Findings`; the list of findings ends the comment. A verdict counts only for
 the commit it names; a new commit needs a new verdict. `Round` counts the
 verdicts on this pull request. After round 3 without a `pass`, the issue gets
 `needs-human`.

@@ -239,6 +239,7 @@ def parse_verdict(text: str, categories: list[str]) -> dict:
         raise FactoryError("the comment has no '### Findings' section")
     findings: list[dict[str, str]] = []
     none_stated = False
+    closed = False
     for line in lines[lines.index("### Findings") + 1 :]:
         if line.startswith("#"):
             break
@@ -254,8 +255,12 @@ def parse_verdict(text: str, categories: list[str]) -> dict:
             if category not in categories:
                 raise FactoryError(f"unknown finding category '{category}'")
             findings.append({"severity": severity, "category": category, "text": body})
-        elif line.strip() and findings:
+            closed = False
+        elif line.strip() and findings and not closed and line[0] in " \t":
             findings[-1]["text"] += " " + line.strip()
+        elif findings:
+            # Anything after the list, such as a closing summary, is not a finding.
+            closed = True
     if not findings and not none_stated:
         raise FactoryError("the findings section must list findings or say 'None.'")
     if findings and none_stated:
