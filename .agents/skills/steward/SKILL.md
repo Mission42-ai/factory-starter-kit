@@ -24,7 +24,9 @@ summary. Formats, labels and prompts are defined in
    are closed and every one of its criteria is ticked.
 4. **List the work that could start.** An issue qualifies when it is open, has
    no `needs-human`, has no claim that is still valid, and was not started by
-   an earlier summary of today. In this order:
+   an earlier summary of today. A pull request with a `pass` for its head
+   commit and green checks on a `merge:human` issue is finished work: it
+   waits for the human's merge and is not started. In this order:
    - stalled work: the issue already has a branch or a pull request;
    - new work: a sub-issue of a program that has not been started, when every
      issue it depends on is closed.

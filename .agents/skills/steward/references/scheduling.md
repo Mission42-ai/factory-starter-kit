@@ -3,7 +3,9 @@
 The steward needs a session that starts in the repository root, has the
 GitHub CLI signed in, and may run `gh` and `git` without asking. How you grant
 that depends on your host; set it up once in the host's own settings and test
-it by hand before you schedule it.
+it by hand before you schedule it. Claude Code, for example, ignores a
+project's permission settings in a headless session until you have opened the
+project once interactively and accepted its trust prompt.
 
 ## Any machine with cron
 
