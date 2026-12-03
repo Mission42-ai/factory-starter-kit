@@ -60,10 +60,16 @@ def split_front_matter(text: str, source: str) -> tuple[dict[str, str], str]:
     else:
         raise FactoryError(f"{source}: the front matter is not closed with '---'")
     meta: dict[str, str] = {}
+    key = None
     for line in lines[1:end]:
         match = re.match(r"^([A-Za-z][A-Za-z0-9_-]*):\s*(.*)$", line)
         if match:
-            meta[match.group(1)] = match.group(2).strip()
+            key = match.group(1)
+            meta[key] = match.group(2).strip()
+        elif key and line.strip() and line[0] in " \t":
+            # A value that continues on indented lines keeps its line breaks,
+            # so that a caller can tell it from a one-line value.
+            meta[key] += "\n" + line.strip()
     return meta, "\n".join(lines[end + 1 :])
 
 
@@ -87,7 +93,7 @@ def read_skills(root: Path) -> list[Skill]:
         description = unquote(raw_description)
         if name != path.parent.name:
             raise FactoryError(f"{source}: 'name' must be '{path.parent.name}', found '{name}'")
-        if not description or description[0] in ">|":
+        if not description or "\n" in raw_description or raw_description[0] in ">|":
             raise FactoryError(f"{source}: 'description' must be one non-empty line")
         if len(description) > DESCRIPTION_LIMIT:
             raise FactoryError(f"{source}: 'description' is longer than {DESCRIPTION_LIMIT} characters")

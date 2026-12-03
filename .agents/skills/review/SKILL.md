@@ -19,9 +19,10 @@ You judge one pull request. You did not write it, and you change nothing in it.
 1. **Read the pull request.** Get its description, changed files, head commit
    and check results, for example with
    `gh pr view <url> --json body,files,headRefOid,closingIssuesReferences,statusCheckRollup`.
-2. **Find the issue it closes.** If it closes none, do not judge the code. Post
-   a `changes-required` verdict whose only finding is `[blocking] [process]`
-   and says that the pull request must close an issue. Then stop.
+2. **Find the issue it closes.** If it closes none, or more than one, do not
+   judge the code. Post a `changes-required` verdict whose only finding is
+   `[blocking] [process]` and says that the pull request must close exactly
+   one issue. Then stop.
 3. **Claim the review** with a claim comment on the issue.
 4. **Read the issue and all its comments.** If it is a sub-issue, also read
    the decisions and assumptions of its program. Before you study the diff,
