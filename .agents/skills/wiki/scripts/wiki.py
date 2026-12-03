@@ -193,7 +193,7 @@ def local_links(page: Page) -> list[str]:
     for target in link_targets(page.body)[0]:
         if re.match(r"^[a-z][a-z0-9+.-]*:", target) or target.startswith(("#", "//")):
             continue
-        target = re.split(r"[#?]", target, 1)[0]
+        target = re.split(r"[#?]", target, maxsplit=1)[0]
         if target:
             targets.append(target)
     return targets
@@ -203,6 +203,12 @@ def resolve(root: Path, page: Page, target: str) -> Path:
     if target.startswith("/"):
         return root / target.lstrip("/")
     return page.path.parent / target
+
+
+def inside(directory: Path, path: Path) -> bool:
+    """Whether the path, with every ``..`` and link followed, lies in the directory."""
+    directory, path = directory.resolve(), path.resolve()
+    return path == directory or directory in path.parents
 
 
 def wiki_links(root: Path, page: Page) -> list[str]:
@@ -282,10 +288,15 @@ def validate(root: Path, base: str | None = None, today: datetime.date | None = 
             if heading not in present:
                 findings.error(where, f"a {kind} page needs the section '## {heading}'")
 
-        links = local_links(page)
-        for target in links:
-            if not resolve(root, page, target).exists():
+        to_code = False  # a live link to a file of the repository that is not a wiki page
+        for target in local_links(page):
+            resolved = resolve(root, page, target)
+            if not inside(root, resolved):
+                findings.error(where, f"a link that leaves the repository: {target}")
+            elif not resolved.exists():
                 findings.error(where, f"dead link: {target}")
+            elif not inside(wiki_root(root), resolved):
+                to_code = True
         for link in link_targets(page.body)[1]:
             findings.error(where, f"a link the validator cannot read, so it cannot check it: {link}")
         for path in covered_paths(page):
@@ -293,9 +304,8 @@ def validate(root: Path, base: str | None = None, today: datetime.date | None = 
                 findings.error(where, f"'covers' names a path that does not exist: {path}")
 
         if kind in NEEDS_EVIDENCE:
-            outside = len(links) > len(wiki_links(root, page))
             text = checks.without_blocks(page.body)
-            if not (outside or ISSUE_REFERENCE.search(checks.prose(page.body)) or COMMIT_REFERENCE.search(text)
+            if not (to_code or ISSUE_REFERENCE.search(checks.prose(page.body)) or COMMIT_REFERENCE.search(text)
                     or re.search(r"https?://\S+/(?:issues|pull|commit)/\S+", text)):
                 findings.error(where, f"a {kind} page must point to its evidence: a path, a commit, an issue or a pull request")
 
