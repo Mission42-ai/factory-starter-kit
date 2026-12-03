@@ -1,0 +1,129 @@
+# Factory contracts
+
+The formats that skills and checks share. Each is defined here once; every
+other file links to this one instead of repeating it.
+
+## Labels
+
+| Label | Meaning |
+|---|---|
+| `program` | An issue with sub-issues. Only a program may hold time-based criteria. |
+| `merge:auto` | The agent merges after a `pass` verdict and green checks. |
+| `merge:human` | A human merges. |
+| `needs-human` | The work waits for a human decision. Nothing starts it. |
+
+An issue without a merge label is `merge:human`. These changes are always
+`merge:human`: data migrations and deletions; login, permissions and secrets;
+payments; public interfaces; deployment and CI; skills, checks and `AGENTS.md`.
+A reviewer may raise `merge:auto` to `merge:human`, never the reverse.
+
+## Issue
+
+An issue states intent, goal, scope, acceptance criteria, decisions and
+assumptions. It does not prescribe a technical design.
+
+- Acceptance criteria are checkboxes under a heading or bold label that
+  contains "Acceptance criteria".
+- A criterion is ticked only together with its evidence, stated in the pull
+  request or in a comment.
+- A time-based criterion starts with its due date and says how to verify it:
+  `- [ ] (due 2026-01-31) No error in the service log for seven days.`
+  Only a `program` issue may hold one.
+- A program lists its parts as GitHub sub-issues. One sub-issue is one pull
+  request. A part that needs another says `Depends on #12.`
+
+## Pull request
+
+The description closes exactly one issue with a closing keyword, for example
+`Closes #12`, and states the evidence for each acceptance criterion.
+
+## Review verdict
+
+One comment on the pull request, written by a session that did not write the
+change:
+
+```text
+<!-- factory:review-verdict -->
+## Review verdict
+
+Verdict: pass
+Commit: 0123456789abcdef0123456789abcdef01234567
+Round: 1
+
+### Findings
+
+- [blocking] [acceptance-gap] What is wrong. Evidence: where it shows.
+- [note] [maintainability] What could be better. Evidence: where it shows.
+```
+
+`Verdict` is `pass` or `changes-required`. A `pass` has no `[blocking]`
+finding. Without findings the section says `None.` A verdict counts only for
+the commit it names; a new commit needs a new verdict. `Round` counts the
+verdicts on this pull request. After round 3 without a `pass`, the issue gets
+`needs-human`.
+
+## Finding categories
+
+| Category | Example |
+|---|---|
+| `acceptance-gap` | A criterion is ticked but the change does not satisfy it. |
+| `correctness` | The code returns a wrong result for an empty list. |
+| `missing-test` | A new failure path has no test. |
+| `security` | A token is written to a log. |
+| `data-safety` | A migration drops a column without a backup step. |
+| `scope` | The change rewrites a module the issue did not mention. |
+| `docs` | A decision from the issue is missing in the wiki. |
+| `maintainability` | The same parsing logic now exists in two files. |
+| `process` | A criterion was ticked without stated evidence. |
+
+## Intervention note
+
+Whenever a human corrects the course of a session, the session records it as
+a comment on the issue or pull request. One sentence, paraphrased, never a
+quote from the chat:
+
+```text
+<!-- factory:intervention -->
+Intervention [scope]: The human asked to leave the export format unchanged.
+```
+
+The bracket holds a finding category.
+
+## Claim
+
+A session that works on an issue says so in a comment on that issue:
+
+```text
+<!-- factory:claim -->
+Claim: implement until 2026-01-12T16:00:00Z
+```
+
+The role is `implement` or `review`. The time is UTC, at most six hours ahead,
+and is renewed with a new comment. An open issue whose newest claim has
+expired, or that has none, is not being worked on.
+
+## Session prompts
+
+A session is started with exactly one of these sentences and nothing else:
+
+| Purpose | Prompt |
+|---|---|
+| Implement | `Use the implement skill on issue <issue URL>.` |
+| Review | `Use the review skill on pull request <pull request URL>.` |
+| Steward | `Use the steward skill.` |
+| Dream | `Use the dream skill.` |
+
+Start it from the repository root with the host's own means, for example
+`claude -p "<prompt>"` or `codex exec "<prompt>"`. A session that cannot start
+another one sets `needs-human` and says which prompt to run.
+
+## Session cap
+
+`AGENTS.md` holds the line `Factory session cap: 2`. It is the largest number
+of sessions one steward run may start.
+
+## Word budgets
+
+`budgets.json` next to this file holds the largest word count of each skill's
+`SKILL.md`, front matter excluded. `scripts/factory.py budget` reports
+violations and exits non-zero. A skill without a budget is a violation.

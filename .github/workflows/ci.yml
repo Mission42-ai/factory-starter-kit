@@ -1,0 +1,48 @@
+# Checks for the kit itself. This file is not copied into a project.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.9", "3.13"]
+        # The newest Ubuntu image no longer offers Python 3.9, the oldest
+        # version the kit supports; that pair runs on an older image.
+        exclude:
+          - os: ubuntu-latest
+            python: "3.9"
+        include:
+          - os: ubuntu-24.04
+            python: "3.9"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Word budgets
+        run: python .agents/factory/scripts/factory.py budget
+      - name: Claude Code stubs
+        run: python .agents/factory/scripts/factory.py stubs --check
+      - name: Install into an empty project, twice
+        run: |
+          mkdir "$RUNNER_TEMP/project"
+          python install.py "$RUNNER_TEMP/project"
+          python install.py "$RUNNER_TEMP/project" --check
+          python "$RUNNER_TEMP/project/.agents/factory/scripts/factory.py" budget
