@@ -36,7 +36,9 @@ assumptions. It does not prescribe a technical design.
 ## Pull request
 
 The description closes exactly one issue with a closing keyword, for example
-`Closes #12`, and states the evidence for each acceptance criterion.
+`Closes #12`, and states the evidence for each acceptance criterion. Its
+branch starts with the issue number, for example `12-export-as-csv`, so that
+a later session finds it.
 
 ## Checks
 
@@ -142,7 +144,9 @@ A session is started with exactly one of these sentences and nothing else:
 | Steward | `Use the steward skill.` |
 | Dream | `Use the dream skill.` |
 
-Start it from the repository root with the host's own means, for example
+The new session must not inherit the conversation of the one that starts it.
+Start it from the repository root with the host's own means: a subagent that
+receives only the prompt, or a new headless session such as
 `claude -p "<prompt>"` or `codex exec "<prompt>"`. A session that cannot start
 another one sets `needs-human` and says which prompt to run.
 
