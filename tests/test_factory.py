@@ -203,5 +203,22 @@ class VerdictTest(TemporaryProject):
         self.assertEqual(run(self.root, "verdict", str(bad))[0], 1)
 
 
+class PromptTest(TemporaryProject):
+    def test_a_prompt_is_printed_with_its_address(self):
+        code, out, _ = run(self.root, "prompt", "review", "https://github.com/octo/project/pull/7")
+        self.assertEqual((code, out), (0, "Use the review skill on pull request https://github.com/octo/project/pull/7.\n"))
+        code, out, _ = run(self.root, "prompt", "implement", "https://github.com/octo/project/issues/3")
+        self.assertEqual(out, "Use the implement skill on issue https://github.com/octo/project/issues/3.\n")
+        self.assertEqual(run(self.root, "prompt", "steward")[1], "Use the steward skill.\n")
+        self.assertEqual(run(self.root, "prompt", "Dream")[1], "Use the dream skill.\n")
+
+    def test_a_missing_or_surplus_address_and_an_unknown_purpose_fail(self):
+        self.assertIn("needs the pull request URL", run(self.root, "prompt", "review")[2])
+        self.assertIn("takes no address", run(self.root, "prompt", "steward", "https://example.com")[2])
+        code, _, err = run(self.root, "prompt", "deploy")
+        self.assertEqual(code, 1)
+        self.assertIn("no session prompt for 'deploy'", err)
+
+
 if __name__ == "__main__":
     unittest.main()
