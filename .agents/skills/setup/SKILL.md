@@ -17,8 +17,8 @@ changes nothing and says so.
 
 - Change a setting on GitHub only after the human confirmed that one
   setting. Ask for each separately, and say what it does.
-- Never replace `AGENTS.md`, `CLAUDE.md` or a file the project already has.
-  Extend, or leave it and report the difference.
+- Never replace `AGENTS.md` or a file the project already has. Extend, or
+  leave it and report the difference. Step 2 names the one exception.
 - Name only tools this repository actually uses. Find them; do not assume.
   A tool it lacks, such as a linter, is the human's decision: ask before a
   part depends on it.
@@ -30,10 +30,13 @@ changes nothing and says so.
    GitHub. Note the language, how the project is built, tested, linted and
    started, and what is missing.
 2. **Check the installed files.** Run
-   `python3 .agents/factory/scripts/factory.py stubs --check` and
    `python3 .agents/factory/scripts/factory.py budget`. `AGENTS.md` must
    contain the factory block from `.agents/factory/AGENTS.block.md`; append it
-   if it is missing. Report every kit file that is absent.
+   if it is missing. Report every kit file that is absent. `CLAUDE.md` should
+   be a link to `AGENTS.md`, and `.claude/skills` a link to
+   `../.agents/skills`. Where the project has a file or directory of its own
+   instead, offer to move its content into `AGENTS.md` or `.agents/skills`
+   and to put the link in its place. Do it only after the human confirmed.
 3. **Labels.** `python3 .agents/factory/scripts/factory.py labels` prints the
    labels the loop needs. Create those that are missing, after the human
    confirmed.
