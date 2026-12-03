@@ -158,6 +158,42 @@ class ValidateTest(WikiCase):
         self.assertIn("'covers' names a path that does not exist: src/absent/", errors)
 
 
+class LinkTest(WikiCase):
+    def topic(self, text: str) -> list[str]:
+        self.add("topics/sync.md", page("topic", "Sync", TOPIC + "\n" + text + "\n"))
+        return self.errors()
+
+    def test_a_link_in_code_is_not_followed(self):
+        self.assertEqual(self.topic("Write `[text](missing.md)`.\n\n```markdown\n[example](does/not/exist.md)\n```"), [])
+
+    def test_a_dead_link_is_found_in_every_form_github_renders(self):
+        errors = self.topic(
+            'A [titled](missing-a.md "Title"), an [angled](<missing b.md>), a [`coded`](missing-c.md),\n'
+            "a [nested [text]](missing-d.md) and a [reference][later].\n\n[later]: missing-e.md 'Title'"
+        )
+        self.assertEqual(errors, [f"dead link: {name}" for name in
+                                  ("missing-a.md", "missing b.md", "missing-c.md", "missing-d.md", "missing-e.md")])
+
+    def test_targets_with_spaces_parentheses_and_escapes_resolve(self):
+        write(self.root / "src/my notes (old).md", "x")
+        self.assertEqual(self.topic(
+            "[a](<../../../src/my notes (old).md>) [b](../../../src/my%20notes%20(old).md) [c](https://example.com/a_(b) \"T\")"
+        ), [])
+
+    def test_a_link_the_validator_cannot_read_is_an_error(self):
+        errors = self.topic("See [this](missing one.md) for more.")
+        self.assertEqual(len(errors), 1)
+        self.assertIn("cannot read", errors[0])
+        self.assertIn("[this](missing one.md)", errors[0])
+
+    def test_an_empty_target_is_an_error(self):
+        self.assertEqual(len(self.topic("See [this](<>) and [that]().")), 2)
+
+    def test_a_reference_in_code_is_no_evidence(self):
+        self.add("decisions/polling.md", page("decision", "Polling", DECISION.replace("See #12.", "Run `fix #12` first.")))
+        self.assertIn("must point to its evidence", " ".join(self.errors()))
+
+
 class SupersedeTest(WikiCase):
     def setUp(self):
         super().setUp()
@@ -208,6 +244,16 @@ class LogTest(WikiCase):
         code, _, err = run(self.root, "log", "--message", "One. Two. Three. Four.", "--link", "https://example.com/1")
         self.assertEqual(code, 1)
         self.assertIn("at most three sentences", err)
+
+    def test_an_abbreviation_ends_no_sentence(self):
+        code, out, _ = run(self.root, "log", "--message", "Use e.g. polling, i.e. no hooks. It is v1.2 now. Done.",
+                           "--link", "https://example.com/1")
+        self.assertEqual(code, 0, out)
+
+    def test_a_link_with_parentheses_is_accepted(self):
+        code, _, _ = run(self.root, "log", "--message", "Named it.", "--link", "https://en.wikipedia.org/wiki/A_(b)")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.errors(), [])
 
     def test_validate_checks_hand_written_entries(self):
         log = self.wiki / "log.md"

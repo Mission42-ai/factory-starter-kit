@@ -18,9 +18,11 @@ import os
 import re
 import subprocess
 import sys
+import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory" / "scripts"))
+import checks  # noqa: E402  (the start checks: what GitHub reads as text and what as code)
 import factory  # noqa: E402  (the factory helper script)
 
 WIKI = Path("docs") / "wiki"
@@ -39,11 +41,18 @@ NEEDS_EVIDENCE = ("decision", "topic")
 RETIRED = ("superseded", "deprecated", "answered")  # history: kept, no longer checked against the code
 REQUIRED_FIELDS = ("type", "title", "description", "status")
 
-LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)\)")
+# A link target: <in angle brackets>, or bare with at most one level of parentheses.
+TARGET = r"(?:<(?P<angle>[^<>\n]*)>|(?P<bare>(?:[^\s()<>]|\([^\s()]*\))+))"
+TITLE = r"""(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?"""
+LINK_TEXT = r"\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]"
+LINK = re.compile(r"(?<!!)" + LINK_TEXT + r"\(\s*" + TARGET + TITLE + r"\s*\)")
+LINK_OPENING = re.compile(r"(?<!!)" + LINK_TEXT + r"\(")
+LINK_DEFINITION = re.compile(r"^ {0,3}\[[^\]\n]+\]:\s*" + TARGET + TITLE + r"\s*$", re.MULTILINE)
 ISSUE_REFERENCE = re.compile(r"(?<![\w/])#\d+\b")
 COMMIT_REFERENCE = re.compile(r"`[0-9a-f]{7,40}`")
-LOG_ENTRY = re.compile(r"^- (\d{4}-\d{2}-\d{2}): (.+?) (\[[^\]]+\]\([^)\s]+\))$")
-SENTENCE_END = re.compile(r"[.!?](?:\s|$)")
+LOG_ENTRY = re.compile(r"^- (\d{4}-\d{2}-\d{2}): (.+?) (\[[^\]]+\]\((?:[^\s()]|\([^\s()]*\))+\))$")
+# A sentence ends where the next one starts or the text ends. "e.g. this" ends none.
+SENTENCE_END = re.compile(r"[.!?](?=\s+[^a-z\s]|\s*$)")
 
 POLICY = """---
 type: policy
@@ -120,10 +129,30 @@ def headings(body: str) -> list[str]:
     return [line[3:].strip() for line in body.splitlines() if line.startswith("## ")]
 
 
+def link_targets(text: str) -> tuple[list[str], list[str]]:
+    """The targets of all links in prose, and the links that could not be read.
+
+    Code is not prose: GitHub renders no link in a code span or a code block.
+    """
+    text = checks.prose(text)
+    targets, unreadable = [], []
+    read_at = set()
+    for pattern in (LINK, LINK_DEFINITION):
+        for match in pattern.finditer(text):
+            target = match.group("angle") if match.group("angle") is not None else match.group("bare")
+            if target.strip():
+                read_at.add(match.start())
+                targets.append(urllib.parse.unquote(target))
+    for match in LINK_OPENING.finditer(text):
+        if match.start() not in read_at:
+            unreadable.append(text[match.start():].splitlines()[0][:60])
+    return targets, unreadable
+
+
 def local_links(page: Page) -> list[str]:
     """Link targets that point into the repository."""
     targets = []
-    for target in LINK.findall(page.body):
+    for target in link_targets(page.body)[0]:
         if re.match(r"^[a-z][a-z0-9+.-]*:", target) or target.startswith("#"):
             continue
         targets.append(target.split("#", 1)[0])
@@ -217,14 +246,17 @@ def validate(root: Path, base: str | None = None, today: datetime.date | None = 
         for target in links:
             if not resolve(root, page, target).exists():
                 findings.error(where, f"dead link: {target}")
+        for link in link_targets(page.body)[1]:
+            findings.error(where, f"a link the validator cannot read, so it cannot check it: {link}")
         for path in covered_paths(page):
             if not (root / path).exists():
                 findings.error(where, f"'covers' names a path that does not exist: {path}")
 
         if kind in NEEDS_EVIDENCE:
             outside = len(links) > len(wiki_links(root, page))
-            if not (outside or ISSUE_REFERENCE.search(page.body) or COMMIT_REFERENCE.search(page.body)
-                    or re.search(r"https?://\S+/(?:issues|pull|commit)/\S+", page.body)):
+            text = checks.without_blocks(page.body)
+            if not (outside or ISSUE_REFERENCE.search(checks.prose(page.body)) or COMMIT_REFERENCE.search(text)
+                    or re.search(r"https?://\S+/(?:issues|pull|commit)/\S+", text)):
                 findings.error(where, f"a {kind} page must point to its evidence: a path, a commit, an issue or a pull request")
 
         if kind == "decision":
