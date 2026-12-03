@@ -7,6 +7,12 @@ it by hand before you schedule it. Claude Code, for example, ignores a
 project's permission settings in a headless session until you have opened the
 project once interactively and accepted its trust prompt.
 
+A session must be able to commit while you are away. If your commits are
+signed with a key that asks for your approval, for example through a password
+manager, an unattended session cannot commit and stops. Give the machine that
+runs the steward a signing setup that needs no one present, and never let a
+session turn signing off by itself.
+
 The sessions the steward starts do the writing. Where the host starts them as
 subagents of the steward's session, they have that session's permissions:
 allow it to edit files, commit and push, or implementation stops at the first
@@ -41,6 +47,10 @@ prints it. Check the host's documentation for the current way to do this.
 - The repository has a steward summary comment from that run.
 - Sessions the steward started show a claim comment on their issue.
 - Nothing was started for an issue labelled `needs-human`.
+- No session reports a command that was refused. A session that may not run
+  a command stops and says so in its output, and nothing appears on GitHub:
+  no claim, no label, no comment. Read `.steward.log` after the first runs
+  and allow what was refused, or the same issue is started again every day.
 
 The machine that runs the steward is the machine whose sessions do the work.
 If it is off, nothing starts, and the next run picks up where things are.
