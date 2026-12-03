@@ -38,6 +38,32 @@ assumptions. It does not prescribe a technical design.
 The description closes exactly one issue with a closing keyword, for example
 `Closes #12`, and states the evidence for each acceptance criterion.
 
+## Checks
+
+Every pull request carries three commit statuses on its head commit, written
+by the `factory-checks` workflow:
+
+| Status | Green when |
+|---|---|
+| `factory/links-issue` | The description closes exactly one issue, and the pull request goes into the default branch. |
+| `factory/criteria` | That issue has acceptance criteria and none is open, except time-based ones on a program. |
+| `factory/review-verdict` | The newest verdict judges the head commit and is a `pass`. |
+
+The checks read a description and an issue as GitHub does: a closing keyword
+or a checkbox inside code or an HTML comment does not count. Every checkbox
+from the acceptance criteria label to the next heading of the same or a
+higher level is a criterion, also under a sub-heading or a bold line. The
+statuses are what count: GitHub may cancel a queued `factory-checks` run when
+a newer one arrives, and the newer one judges the same pull request.
+
+A pull request is judged when its branch contains the workflow, so a branch
+that is older than the installation needs the default branch merged in once.
+A red status says in its description what to do next. To judge a pull request
+without waiting for the workflow, run
+`python3 .agents/factory/scripts/checks.py <check> --pr <number>`, where
+`<check>` is the part after `factory/`. Only a verdict written by someone with
+write access to the repository, or by an app installed in it, counts.
+
 ## Review verdict
 
 One comment on the pull request, written by a session that did not write the
@@ -58,7 +84,9 @@ Round: 1
 ```
 
 `Verdict` is `pass` or `changes-required`. A `pass` has no `[blocking]`
-finding. Without findings the section says `None.` A verdict counts only for
+finding. Without findings the section says `None.` Other remarks go above
+`### Findings`; the list of findings ends the comment. A finding may wrap onto
+further lines and ends at a blank line. A verdict counts only for
 the commit it names; a new commit needs a new verdict. `Round` counts the
 verdicts on this pull request. After round 3 without a `pass`, the issue gets
 `needs-human`.

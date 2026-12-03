@@ -4,6 +4,7 @@
     ".agents/skills",
     ".claude/skills",
     ".github/ISSUE_TEMPLATE/factory-issue.md",
-    ".github/ISSUE_TEMPLATE/factory-program.md"
+    ".github/ISSUE_TEMPLATE/factory-program.md",
+    ".github/workflows/factory-checks.yml"
   ]
 }

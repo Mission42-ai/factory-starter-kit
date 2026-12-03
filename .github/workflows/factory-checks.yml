@@ -1,0 +1,54 @@
+# Factory start checks. Each job judges the pull requests an event concerns
+# and reports a commit status named factory/<check> on their head commit.
+# The status, not the job result, is what counts: a verdict or a ticked
+# criterion arrives after the pull request's own run has finished.
+#
+# To add a check, add a job. Do not edit the existing ones.
+name: factory-checks
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+  issue_comment:
+    types: [created, edited, deleted]
+  issues:
+    types: [edited, labeled, unlabeled]
+
+# One run at a time per pull request or issue, in the order of the events, so
+# that an older run cannot overwrite the status a newer one wrote. GitHub
+# cancels a queued run when a newer one arrives; the newer one judges the same
+# pull request, so a cancelled run is not a failure.
+concurrency:
+  group: factory-checks-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+  statuses: write
+
+jobs:
+  links-issue:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .agents/factory/scripts/checks.py links-issue
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  criteria:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .agents/factory/scripts/checks.py criteria
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  review-verdict:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .agents/factory/scripts/checks.py review-verdict
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
