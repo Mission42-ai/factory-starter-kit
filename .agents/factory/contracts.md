@@ -45,12 +45,16 @@ by the `factory-checks` workflow:
 
 | Status | Green when |
 |---|---|
-| `factory/links-issue` | The description closes exactly one issue. |
+| `factory/links-issue` | The description closes exactly one issue, and the pull request goes into the default branch. |
 | `factory/criteria` | That issue has acceptance criteria and none is open, except time-based ones on a program. |
 | `factory/review-verdict` | The newest verdict judges the head commit and is a `pass`. |
 
 The checks read a description and an issue as GitHub does: a closing keyword
-or a checkbox inside code or an HTML comment does not count.
+or a checkbox inside code or an HTML comment does not count. Every checkbox
+from the acceptance criteria label to the next heading of the same or a
+higher level is a criterion, also under a sub-heading or a bold line. The
+statuses are what count: GitHub may cancel a queued `factory-checks` run when
+a newer one arrives, and the newer one judges the same pull request.
 
 A pull request is judged when its branch contains the workflow, so a branch
 that is older than the installation needs the default branch merged in once.

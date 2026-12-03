@@ -36,14 +36,14 @@ def trusted(candidate: dict) -> bool:
 
 ISSUE_BODY = """**Intent.** Something.
 
+- [ ] A box before the criteria section does not count.
+
 **Acceptance criteria**
 
 - [x] First result.
 - [x] Second result.
 
 **Verification.** Run the tests.
-
-- [ ] A box outside the criteria section does not count.
 """
 
 
@@ -109,6 +109,19 @@ class LinkTest(unittest.TestCase):
         self.assertFalse(result.ok)
         self.assertIn("Close exactly one issue", result.message)
 
+    def test_a_pull_request_into_another_branch_closes_nothing(self):
+        result = checks.judge_link([12], lambda number: True, into_default=False)
+        self.assertFalse(result.ok)
+        self.assertIn("default branch", result.message)
+
+    def test_the_base_branch_is_compared_with_the_default_branch(self):
+        def pull(ref):
+            return {"base": {"ref": ref, "repo": {"default_branch": "main"}}}
+
+        self.assertTrue(checks.targets_default_branch(pull("main")))
+        self.assertFalse(checks.targets_default_branch(pull("release")))
+        self.assertTrue(checks.targets_default_branch({}))
+
     def test_a_pull_request_number_is_not_an_issue(self):
         result = checks.judge_link([9], lambda number: False)
         self.assertFalse(result.ok)
@@ -126,6 +139,41 @@ class CriteriaTest(unittest.TestCase):
     def test_a_heading_works_like_a_bold_label(self):
         body = "## Acceptance criteria\n\n- [ ] One.\n* [X] Two.\n\n## Notes\n\n- [ ] Not a criterion.\n"
         self.assertEqual(checks.criteria(body), [(False, "One."), (True, "Two.")])
+
+    def test_every_task_list_form_github_renders_counts(self):
+        body = "**Acceptance criteria**\n+ [ ] Plus.\n1. [ ] Numbered.\n2) [x] Bracket.\n> - [ ] Quoted.\n-  [ ]  Wide.\n"
+        self.assertEqual(
+            checks.criteria(body),
+            [(False, "Plus."), (False, "Numbered."), (True, "Bracket."), (False, "Quoted."), (False, "Wide.")],
+        )
+
+    def test_what_github_does_not_render_as_a_checkbox_is_none(self):
+        body = "**Acceptance criteria**\n- [] No space.\n- [ ]\n- [y] Other mark.\n\\- [ ] Escaped.\n- [x] Real.\n"
+        self.assertEqual(checks.criteria(body), [(True, "Real.")])
+
+    def test_a_criterion_keeps_its_inline_code(self):
+        body = "**Acceptance criteria**\n- [ ] `shout(\"hi\")` returns `HI!`.\n"
+        self.assertEqual(checks.criteria(body), [(False, '`shout("hi")` returns `HI!`.')])
+
+    def test_a_sub_heading_or_a_bold_line_does_not_end_the_section(self):
+        body = (
+            "## Acceptance criteria\n- [x] a\n### Edge cases\n- [ ] b\n**Later**\n- [ ] c\n"
+            "## Notes\n- [ ] not a criterion\n"
+        )
+        self.assertEqual(checks.criteria(body), [(True, "a"), (False, "b"), (False, "c")])
+
+    def test_after_a_bold_label_only_a_heading_ends_the_section(self):
+        body = (
+            "**Acceptance criteria**\n- [x] a\n**Edge cases**\n- [ ] b\n**Verification.** Run it.\n"
+            "### Tasks\n- [ ] not a criterion\n"
+        )
+        self.assertEqual(checks.criteria(body), [(True, "a"), (False, "b")])
+
+    def test_an_open_box_under_a_sub_heading_keeps_the_check_red(self):
+        body = "## Acceptance criteria\n- [x] a\n### Edge cases\n- [ ] b\n"
+        result = checks.judge_criteria(7, body, [])
+        self.assertFalse(result.ok)
+        self.assertIn("First open: b", result.message)
 
     def test_all_ticked_passes(self):
         self.assertTrue(checks.judge_criteria(3, ISSUE_BODY, []).ok)

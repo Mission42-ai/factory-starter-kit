@@ -15,7 +15,9 @@ on:
     types: [edited, labeled, unlabeled]
 
 # One run at a time per pull request or issue, in the order of the events, so
-# that an older run cannot overwrite the status a newer one wrote.
+# that an older run cannot overwrite the status a newer one wrote. GitHub
+# cancels a queued run when a newer one arrives; the newer one judges the same
+# pull request, so a cancelled run is not a failure.
 concurrency:
   group: factory-checks-${{ github.event.pull_request.number || github.event.issue.number }}
   cancel-in-progress: false

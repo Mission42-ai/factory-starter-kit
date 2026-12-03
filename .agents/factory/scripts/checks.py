@@ -40,9 +40,13 @@ CLOSING = re.compile(
     r"(?P<number>\d+)",
     re.IGNORECASE,
 )
-CHECKBOX = re.compile(r"^\s*[-*] \[(?P<mark>[ xX])\] (?P<text>.*)$")
+# A task list item as GitHub renders it: any list marker, also inside a quotation.
+CHECKBOX = re.compile(r"^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[(?P<mark>[ xX])\]\s+(?P<text>\S.*)$")
 DUE = re.compile(r"^\(due \d{4}-\d{2}-\d{2}\)")
-SECTION_START = re.compile(r"^\s*(#{1,6}\s+.*|\*\*[^*]+\*\*.*)$")
+HEADING = re.compile(r"^ {0,3}(?P<marks>#{1,6})\s+\S")
+BOLD_LABEL = re.compile(r"^\s*\*\*[^*]+\*\*")
+CRITERIA_LABEL = "acceptance criteria"
+BOLD_LEVEL = 7  # a bold label ranks below every heading
 FENCE = re.compile(r"^ {0,3}(?P<marks>`{3,}|~{3,})")
 LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
@@ -69,8 +73,8 @@ class Result:
 # --- pure rules -------------------------------------------------------------
 
 
-def prose(text: str) -> str:
-    """The text without code and HTML comments.
+def without_blocks(text: str) -> str:
+    """The text without code blocks and HTML comments.
 
     GitHub reads no reference and no checkbox there, so the checks do not
     either. A quotation stays: GitHub does read a closing keyword in it.
@@ -104,7 +108,12 @@ def prose(text: str) -> str:
                 in_list = False
             kept.append(line)
         after_blank = False
-    return INLINE_CODE.sub("", HTML_COMMENT.sub("", "\n".join(kept)))
+    return HTML_COMMENT.sub("", "\n".join(kept))
+
+
+def prose(text: str) -> str:
+    """The text without any code and without HTML comments."""
+    return INLINE_CODE.sub("", without_blocks(text))
 
 
 def closing_issues(body: str, repository: str) -> list[int]:
@@ -121,20 +130,42 @@ def closing_issues(body: str, repository: str) -> list[int]:
 
 
 def criteria(body: str) -> list[tuple[bool, str]]:
-    """The checkboxes of the acceptance criteria section as (ticked, text)."""
+    """The checkboxes of the acceptance criteria section as (ticked, text).
+
+    The section starts at a heading or a bold label that names the acceptance
+    criteria. It ends at the next heading of the same or a higher level; a
+    bold label ranks below every heading. A bold line never ends it, so a box
+    under a sub-heading or a sub-label still counts: when in doubt, a box is
+    a criterion.
+    """
     boxes: list[tuple[bool, str]] = []
-    inside = False
-    for line in prose(body).splitlines():
-        if SECTION_START.match(line):
-            inside = "acceptance criteria" in line.lower()
+    level = 0  # 0 outside the section, otherwise the level that opened it
+    for line in without_blocks(body).splitlines():
+        heading = HEADING.match(line)
+        named = CRITERIA_LABEL in line.lower()
+        if heading:
+            depth = len(heading.group("marks"))
+            if named:
+                level = min(level or depth, depth)
+            elif depth <= level:
+                level = 0
             continue
+        if named and not level and BOLD_LABEL.match(line):
+            level = BOLD_LEVEL
         match = CHECKBOX.match(line)
-        if inside and match:
+        if level and match:
             boxes.append((match.group("mark") != " ", match.group("text").strip()))
     return boxes
 
 
-def judge_link(numbers: list[int], is_issue) -> Result:
+def targets_default_branch(pull: dict) -> bool:
+    """GitHub closes an issue only from a pull request into the default branch."""
+    base = pull.get("base") or {}
+    default = (base.get("repo") or {}).get("default_branch")
+    return default is None or base.get("ref") == default
+
+
+def judge_link(numbers: list[int], is_issue, into_default: bool = True) -> Result:
     """``is_issue(number)`` says whether the number is an issue of this repository."""
     if not numbers:
         return Result(False, "The description closes no issue. Add a line such as 'Closes #12' to it.")
@@ -143,6 +174,12 @@ def judge_link(numbers: list[int], is_issue) -> Result:
         return Result(False, f"The description closes {listed}. Close exactly one issue; split the work if needed.")
     if not is_issue(numbers[0]):
         return Result(False, f"#{numbers[0]} is not an issue of this repository. Close the issue this change is for.")
+    if not into_default:
+        return Result(
+            False,
+            f"GitHub will not close #{numbers[0]}: the pull request does not go into the default branch. "
+            "Change its base branch.",
+        )
     return Result(True, f"Closes #{numbers[0]}.")
 
 
@@ -284,10 +321,11 @@ class GitHub:
     def is_trusted(self, comment: dict) -> bool:
         """Whether the author may write to the repository.
 
-        An app can only comment where an owner installed it, so it is trusted.
-        A person is trusted with write access. The comment's own
-        ``author_association`` is not used: it hides private memberships from
-        the token a workflow gets.
+        A person is trusted with write access. An app is trusted as it is:
+        it comments only where an owner installed it, or from a workflow of
+        this repository, and both are in the hands of people with write
+        access. The comment's own ``author_association`` is not used: it
+        hides private memberships from the token a workflow gets.
         """
         user = comment.get("user") or {}
         login = user.get("login")
@@ -322,7 +360,7 @@ def closed_issue(github: GitHub, pull: dict) -> tuple[Result, dict | None]:
         found[number] = github.issue(number)
         return found[number] is not None and "pull_request" not in found[number]
 
-    result = judge_link(numbers, is_issue)
+    result = judge_link(numbers, is_issue, targets_default_branch(pull))
     return result, found.get(numbers[0]) if result.ok else None
 
 
