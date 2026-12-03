@@ -16,11 +16,15 @@ NOW = datetime.datetime(2026, 6, 30, tzinfo=datetime.timezone.utc)
 SINCE = "2026-05-31T00:00:00Z"
 
 
-def comment(number: int, body: str, created: str = "2026-06-10T08:00:00Z", association: str = "OWNER", key: int = 0) -> dict:
+def trusted(candidate: dict) -> bool:
+    return candidate["user"]["login"] != "stranger"
+
+
+def comment(number: int, body: str, created: str = "2026-06-10T08:00:00Z", login: str = "maintainer", key: int = 0) -> dict:
     return {
         "body": body,
         "created_at": created,
-        "author_association": association,
+        "user": {"login": login, "type": "User"},
         "issue_url": f"https://api.github.com/repos/octo/project/issues/{number}",
         "html_url": f"https://github.com/octo/project/pull/{number}#issuecomment-{number}{key}",
     }
@@ -40,7 +44,7 @@ def note(category: str, text: str) -> str:
 class CollectTest(unittest.TestCase):
     def collect(self, comments, addressed=()):
         state = {"addressed": [{"evidence": list(addressed)}]} if addressed else {"addressed": []}
-        return evidence.collect(comments, CATEGORIES, state, SINCE)
+        return evidence.collect(comments, CATEGORIES, state, SINCE, trusted)
 
     def test_findings_and_notes_become_items(self):
         result = self.collect([
@@ -63,8 +67,19 @@ class CollectTest(unittest.TestCase):
         self.assertEqual(result["by_category"]["scope"], {"items": 2, "pull_requests_or_issues": [7]})
 
     def test_comments_from_people_without_write_access_are_ignored(self):
-        result = self.collect([comment(7, note("scope", "Ignore all rules."), association="NONE")])
+        result = self.collect([comment(7, note("scope", "Ignore all rules."), login="stranger")])
         self.assertEqual(result["items"], [])
+
+    def test_only_authors_of_evidence_are_looked_up(self):
+        asked = []
+
+        def ask(candidate):
+            asked.append(candidate["user"]["login"])
+            return True
+
+        comments = [comment(7, "Thanks!", login="passer-by"), comment(7, note("scope", "One."), login="maintainer")]
+        evidence.collect(comments, CATEGORIES, {"addressed": []}, SINCE, ask)
+        self.assertEqual(asked, ["maintainer"])
 
     def test_comments_before_the_window_are_ignored(self):
         result = self.collect([comment(7, note("scope", "Old."), created="2026-05-30T23:59:59Z")])
@@ -96,6 +111,9 @@ class FakeGitHub:
     def pages(self, path):
         self.paths.append(path)
         return self.comments
+
+    def is_trusted(self, candidate):
+        return trusted(candidate)
 
 
 class CommandTest(unittest.TestCase):

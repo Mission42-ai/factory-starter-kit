@@ -47,6 +47,7 @@ to change.
 | `.agents/factory/scripts/factory.py` | Checks the budgets, keeps the Claude Code stubs current, parses a review verdict. |
 | `.agents/factory/scripts/checks.py`, `.github/workflows/factory-checks.yml` | Three checks on every pull request: it closes one issue, the issue's criteria are ticked, and a review passed for the newest commit. A fourth job validates the wiki. |
 | `.agents/skills/wiki/scripts/wiki.py` | Creates the wiki in `docs/wiki`, builds its index, writes log entries and validates pages, links and staleness. |
+| `.agents/factory/scripts/evidence.py`, `.agents/factory/dream-state.json` | Collects review findings and intervention notes for the dream, and remembers what earlier dream runs addressed. |
 | `.agents/skills/` | The skills. Codex reads them here. |
 | `.claude/skills/` | One short stub per skill, so that Claude Code finds the same skill. |
 | `.github/ISSUE_TEMPLATE/` | Templates for an issue and for a program with sub-issues. |

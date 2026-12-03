@@ -71,15 +71,17 @@ def items_of(comment: dict, categories: list[str]) -> tuple[list[dict], bool]:
     return [], False
 
 
-def collect(comments: list[dict], categories: list[str], state: dict, since: str) -> dict:
+def collect(comments: list[dict], categories: list[str], state: dict, since: str, is_trusted) -> dict:
+    """``is_trusted(comment)`` says whether the author may write to the repository."""
     addressed = {url for entry in state["addressed"] for url in entry["evidence"]}
     items, malformed, skipped = [], [], 0
     for comment in comments:
-        if comment.get("author_association") not in checks.TRUSTED_ASSOCIATIONS:
-            continue
         if comment["created_at"] < since:
             continue
         found, broken = items_of(comment, categories)
+        # Ask about the author only for a comment that carries evidence.
+        if not (found or broken) or not is_trusted(comment):
+            continue
         if broken:
             malformed.append(comment["html_url"])
         if found and comment["html_url"] in addressed:
@@ -116,7 +118,9 @@ def main(argv: list[str] | None = None, github: checks.GitHub | None = None, now
             repository = args.repo or os.environ.get("GITHUB_REPOSITORY") or checks.local_repository()
             github = checks.GitHub(repository, checks.local_token(), os.environ.get("GITHUB_API_URL", "https://api.github.com"))
         comments = github.pages(f"issues/comments?since={since}&sort=created&direction=asc")
-        result = collect(comments, factory.finding_categories(args.root), read_state(args.root), since)
+        result = collect(
+            comments, factory.finding_categories(args.root), read_state(args.root), since, github.is_trusted
+        )
     except (checks.GitHubError, factory.FactoryError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
