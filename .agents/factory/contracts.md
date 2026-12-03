@@ -3,6 +3,11 @@
 The formats that skills and checks share. Each is defined here once; every
 other file links to this one instead of repeating it.
 
+Post a comment, a description or an issue text from a file, for example
+`gh issue comment 12 --body-file claim.md`. A text of several lines passed as
+an argument depends on the shell's quoting, and a session with restricted
+permissions may not be allowed to run it.
+
 ## Labels
 
 | Label | Meaning |
@@ -32,6 +37,9 @@ assumptions. It does not prescribe a technical design.
   Only a `program` issue may hold one.
 - A program lists its parts as GitHub sub-issues. One sub-issue is one pull
   request. A part that needs another says `Depends on #12.`
+- The steward checks a program's own criteria: a time-based one on its due
+  date, any other once all sub-issues are closed. It ticks what it can
+  prove and closes the program when every criterion is ticked.
 
 ## Pull request
 
@@ -137,11 +145,33 @@ A session that works on an issue says so in a comment on that issue:
 Claim: implement until 2026-01-12T16:00:00Z
 ```
 
-The role is `implement` or `review`. The time is UTC, at most one hour ahead,
-and is renewed with a new comment. An open issue whose newest claim has
-expired, or that has none, is not being worked on. A session ends when it
-likes, so a claim can outlive it: when the human says that the claiming
-session has stopped, the next session takes over with a claim of its own.
+The role is `implement` or `review`. A claim holds back only sessions of its
+own role: a review does not stop the implementing session, nor the other way
+round. The time is UTC, at most one hour ahead, and is renewed with a new
+comment. An open issue whose newest `implement` claim has expired, or that
+has none, is not being worked on. A session that stops on purpose, for
+example to wait for the human, ends its claim with a new claim comment whose
+time is the current time. A session can also end without notice, so a claim
+can outlive it: when the human says that the claiming session has stopped,
+the next session takes over with a claim of its own.
+
+## Steward summary
+
+Each steward run adds one comment to the open issue titled `Factory log`,
+which the steward creates when it is missing:
+
+```text
+<!-- factory:steward-summary -->
+Steward 2026-01-12
+Started: #14 (stalled), #15 (new)
+Waiting for a free slot: #16
+Waiting for the human: #9, which export format is binding
+Due criteria: #3 "No error for seven days" ticked
+Closed programs: none
+```
+
+A line without entries says `none`. The `Started` lines of today's summaries
+are the record of what was already started today.
 
 ## Session prompts
 
@@ -163,10 +193,16 @@ receives only the prompt, or a new headless session such as
 `claude -p "<prompt>"` or `codex exec "<prompt>"`. A session that cannot start
 another one sets `needs-human` and says which prompt to run.
 
+Sessions that run at the same time do not share a working tree. A session
+that changes files works in a worktree of its own, made with
+`git worktree add`, whenever another session may use the same clone, and
+removes it when it stops.
+
 ## Session cap
 
 `AGENTS.md` holds the line `Factory session cap: 2`. It is the largest number
-of sessions one steward run may start.
+of implement sessions that work at the same time. A steward run starts
+sessions up to the cap, less the issues that hold a valid `implement` claim.
 
 ## Word budgets
 
