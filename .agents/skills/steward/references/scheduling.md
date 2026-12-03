@@ -16,16 +16,18 @@ file.
 
 ```text
 # every day at 06:00, with Claude Code
-0 6 * * * cd /path/to/project && git switch main && git pull --ff-only && claude -p "$(python3 .agents/factory/scripts/factory.py prompt steward)" >> .steward.log 2>&1
+0 6 * * * cd /path/to/project && { git switch main && git pull --ff-only && claude -p "$(python3 .agents/factory/scripts/factory.py prompt steward)"; } >> .steward.log 2>&1
 
 # the same with Codex
-0 6 * * * cd /path/to/project && git switch main && git pull --ff-only && codex exec "$(python3 .agents/factory/scripts/factory.py prompt steward)" >> .steward.log 2>&1
+0 6 * * * cd /path/to/project && { git switch main && git pull --ff-only && codex exec "$(python3 .agents/factory/scripts/factory.py prompt steward)"; } >> .steward.log 2>&1
 ```
 
 Give the steward a clone of its own. A session it starts may leave the clone
 on that session's branch, so the command first switches back to the default
-branch; replace `main` if yours has another name. Add `.steward.log` to
-`.gitignore`. On Windows, use Task Scheduler with the same command.
+branch; replace `main` if yours has another name. The braces send the
+output of every step to `.steward.log`, so a failed `git pull` shows up
+there too. Add `.steward.log` to `.gitignore`. On Windows, use Task
+Scheduler with the same command.
 
 ## A scheduler built into your host
 

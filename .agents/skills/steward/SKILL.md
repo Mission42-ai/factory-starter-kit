@@ -23,24 +23,24 @@ summary. Formats, labels and prompts are defined in
 3. **Close finished programs.** Close a program only when all its sub-issues
    are closed and every one of its criteria is ticked.
 4. **List the work that could start.** An issue qualifies when it is open, has
-   no `needs-human`, has no valid `implement` claim, and was not started by
-   an earlier summary of today. A pull request with a `pass` for its head
-   commit and green checks on a `merge:human` issue is finished work: it
-   waits for the human's merge and is not started. In this order:
+   no `needs-human`, holds no valid claim, and was not started by an earlier
+   summary of today. A pull request with a `pass` for its head commit and
+   green checks on a `merge:human` issue is finished work: it waits for the
+   human's merge and is not started. In this order:
    - stalled work: the issue already has a branch or a pull request, in a
      program or not;
    - new work: a sub-issue of a program that has not been started, when every
      issue it depends on is closed. New work outside a program is started by
      the human, not by you.
-5. **Start sessions.** Count the issues that hold a valid `implement` claim.
-   For each listed issue, while that count is below the session cap, start a
-   new session with the implement prompt and nothing else. The rest waits
-   for the next run.
+5. **Start sessions.** The session cap less the issues that hold a valid
+   `implement` claim is the number of sessions you may start. Start that
+   many listed issues, in order, each as a new session with the implement
+   prompt and nothing else. The rest waits for the next run.
 6. **Write the summary** as a steward summary comment: started, waiting for a
    free slot, waiting for the human with the decision that is needed, due
    criteria and their outcome, programs closed. One line each.
 7. **Start the dream.** Last, start one new session with the dream prompt. It
-   does not count toward the cap. Skip it if a summary of today exists.
+   does not count toward the cap. Skip it if step 1 found a summary of today.
 
 ## Limits
 
