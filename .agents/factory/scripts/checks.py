@@ -48,9 +48,11 @@ SECTION_START = re.compile(r"^\s*(#{1,6}\s+.*|\*\*[^*]+\*\*.*)$")
 class Result:
     """The outcome of one check for one pull request."""
 
-    def __init__(self, ok: bool, message: str):
+    def __init__(self, ok: bool, message: str, short: str | None = None):
         self.ok = ok
         self.message = message
+        # For the commit status, which holds 140 characters; the log has the message.
+        self.short = short or message
 
     @property
     def state(self) -> str:
@@ -127,22 +129,25 @@ def judge_criteria(number: int, body: str, labels: list[str]) -> Result:
 def judge_verdict(comments: list[dict], head: str, categories: list[str], review_prompt: str, is_trusted) -> Result:
     """Judge the newest verdict comment whose author ``is_trusted(comment)``."""
     start = f"Start a review session with: {review_prompt}"
+    hint = "Start a review session; the job log has the prompt."
     verdicts = [
         comment
         for comment in comments
         if factory.VERDICT_MARKER in (comment.get("body") or "") and is_trusted(comment)
     ]
     if not verdicts:
-        return Result(False, f"No review verdict yet. {start}")
+        return Result(False, f"No review verdict yet. {start}", f"No review verdict yet. {hint}")
     try:
         verdict = factory.parse_verdict(verdicts[-1]["body"], categories)
     except factory.FactoryError as error:
-        return Result(False, f"The newest verdict comment is malformed: {error}. {start}")
-    if verdict["commit"] != head:
         return Result(
             False,
-            f"The newest verdict judges {verdict['commit'][:7]}, the head commit is {head[:7]}. {start}",
+            f"The newest verdict comment is malformed: {error}. {start}",
+            f"The newest verdict comment is malformed. {hint}",
         )
+    if verdict["commit"] != head:
+        stale = f"The newest verdict judges {verdict['commit'][:7]}, the head commit is {head[:7]}."
+        return Result(False, f"{stale} {start}", f"{stale} {hint}")
     if verdict["verdict"] != "pass":
         blocking = sum(1 for finding in verdict["findings"] if finding["severity"] == "blocking")
         return Result(
@@ -254,7 +259,7 @@ class GitHub:
         return self._permissions[login] in WRITE_PERMISSIONS
 
     def set_status(self, sha: str, context: str, result: Result, target_url: str | None) -> None:
-        description = result.message
+        description = result.short
         if len(description) > STATUS_LIMIT:
             description = description[: STATUS_LIMIT - 1].rstrip() + "…"
         data = {"state": result.state, "context": context, "description": description}

@@ -144,6 +144,15 @@ class VerdictTest(unittest.TestCase):
         self.assertIn("No review verdict yet.", result.message)
         self.assertIn(PROMPT, result.message)
 
+    def test_every_failure_fits_into_a_commit_status_without_losing_the_next_step(self):
+        cases = [[], [comment(verdict(commit=OLD))], [comment(verdict().replace("Round: 1", "Round: x"))],
+                 [comment(verdict(outcome="changes-required"))]]
+        for comments in cases:
+            result = self.judge(comments)
+            self.assertFalse(result.ok)
+            self.assertLessEqual(len(result.short), 140, result.short)
+            self.assertRegex(result.short, r"(Start a review session|start a new review session)")
+
     def test_a_new_commit_after_a_pass_fails_again(self):
         comments = [comment(verdict(commit=OLD))]
         self.assertTrue(self.judge(comments, head=OLD).ok)

@@ -49,6 +49,8 @@ by the `factory-checks` workflow:
 | `factory/criteria` | That issue has acceptance criteria and none is open, except time-based ones on a program. |
 | `factory/review-verdict` | The newest verdict judges the head commit and is a `pass`. |
 
+A pull request is judged when its branch contains the workflow, so a branch
+that is older than the installation needs the default branch merged in once.
 A red status says in its description what to do next. To judge a pull request
 without waiting for the workflow, run
 `python3 .agents/factory/scripts/checks.py <check> --pr <number>`, where
