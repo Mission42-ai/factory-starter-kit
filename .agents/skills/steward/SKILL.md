@@ -32,14 +32,16 @@ summary. Formats, labels and prompts are defined in
    - new work: a sub-issue of a program that has not been started, when every
      issue it depends on is closed. New work outside a program is started by
      the human, not by you.
-5. **Start sessions.** For each listed issue, up to the session cap, start a
-   new session with the implement prompt and nothing else. Whatever is over
-   the cap waits for tomorrow.
+5. **Start sessions.** Count the issues that hold a valid `implement` claim.
+   For each listed issue, while that count is below the session cap, start a
+   new session with the implement prompt and nothing else. The rest waits
+   for the next run.
 6. **Write the summary** as a steward summary comment: started, waiting for a
    free slot, waiting for the human with the decision that is needed, due
    criteria and their outcome, programs closed. One line each.
 7. **Start the dream.** Last, start one new session with the dream prompt. It
-   does not count toward the cap.
+   does not count toward the cap. Skip this when step 1 found a summary of
+   today: the dream runs once a day.
 
 ## Limits
 

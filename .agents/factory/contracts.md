@@ -191,7 +191,8 @@ removes it when it stops.
 ## Session cap
 
 `AGENTS.md` holds the line `Factory session cap: 2`. It is the largest number
-of sessions one steward run may start.
+of implement sessions that work at the same time. A steward run starts
+sessions up to the cap, less the issues that hold a valid `implement` claim.
 
 ## Word budgets
 
