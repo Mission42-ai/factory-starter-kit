@@ -9,10 +9,10 @@ it by hand before you schedule it.
 
 ```text
 # every day at 06:00, with Claude Code
-0 6 * * * cd /path/to/project && git pull --ff-only && claude -p "Use the steward skill." >> .steward.log 2>&1
+0 6 * * * cd /path/to/project && git pull --ff-only && claude -p "$(python3 .agents/factory/scripts/factory.py prompt steward)" >> .steward.log 2>&1
 
 # the same with Codex
-0 6 * * * cd /path/to/project && git pull --ff-only && codex exec "Use the steward skill." >> .steward.log 2>&1
+0 6 * * * cd /path/to/project && git pull --ff-only && codex exec "$(python3 .agents/factory/scripts/factory.py prompt steward)" >> .steward.log 2>&1
 ```
 
 Add `.steward.log` to `.gitignore`. On Windows, use Task Scheduler with the
@@ -21,8 +21,9 @@ same command.
 ## A scheduler built into your host
 
 If your version of Claude Code or Codex can run a prompt on a schedule, create
-one daily run in this repository with the prompt `Use the steward skill.` and
-nothing else. Check the host's documentation for the current way to do this.
+one daily run in this repository with the steward prompt from the contracts
+and nothing else. `python3 .agents/factory/scripts/factory.py prompt steward`
+prints it. Check the host's documentation for the current way to do this.
 
 ## What to check after the first scheduled run
 
