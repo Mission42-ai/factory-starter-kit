@@ -172,5 +172,15 @@ class PromptTest(TemporaryProject):
         self.assertIn("no session prompt for 'deploy'", err)
 
 
+class LabelsTest(TemporaryProject):
+    def test_labels_are_printed_with_a_description_github_accepts(self):
+        code, out, _ = run(self.root, "labels")
+        self.assertEqual(code, 0)
+        labels = json.loads(out)
+        self.assertEqual([label["name"] for label in labels], ["program", "merge:auto", "merge:human", "needs-human"])
+        for label in labels:
+            self.assertTrue(0 < len(label["description"]) <= 100, label)
+
+
 if __name__ == "__main__":
     unittest.main()
