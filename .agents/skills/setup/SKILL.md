@@ -20,6 +20,8 @@ changes nothing and says so.
 - Never replace `AGENTS.md`, `CLAUDE.md` or a file the project already has.
   Extend, or leave it and report the difference.
 - Name only tools this repository actually uses. Find them; do not assume.
+  A tool it lacks, such as a linter, is the human's decision: ask before a
+  part depends on it.
 
 ## Steps
 
