@@ -25,6 +25,8 @@ KIT = Path(__file__).resolve().parent
 FACTORY = Path(".agents") / "factory"
 BLOCK_START = "<!-- factory:start -->"
 CLAUDE_IMPORT = "@AGENTS.md"
+# Earlier versions of the kit wrote one pointer file per skill, with this mark.
+STUB_MARKER = "<!-- factory:stub -->"
 
 
 class InstallError(Exception):
@@ -90,6 +92,41 @@ def leads_to(path: Path, wanted: Path) -> bool:
     return path.exists() and wanted.exists() and os.path.samefile(path, wanted)
 
 
+def left_by_the_kit(path: Path, points_to: str) -> bool:
+    """Whether what stands where a link belongs holds nothing of the project:
+    a file that only imports the link's target, or a directory of nothing but
+    the pointer files an earlier version of the kit generated."""
+    if path.is_symlink():
+        return False
+    if path.is_file():
+        return path.read_text(encoding="utf-8", errors="replace").split() == ["@" + points_to]
+    if path.is_dir():
+        return all(
+            entry.is_dir()
+            and not entry.is_symlink()
+            and [child.name for child in entry.iterdir()] == ["SKILL.md"]
+            and STUB_MARKER in (entry / "SKILL.md").read_text(encoding="utf-8", errors="replace")
+            for entry in path.iterdir()
+        )
+    return False
+
+
+def place_link(path: Path, points_to: str, to_directory: bool) -> None:
+    """Create the link, in place of what the kit left there. The link is made
+    first under another name, so a refusal leaves everything as it was."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".factory-link")
+    if os.path.lexists(temporary):
+        temporary.unlink()
+    # A relative target, written with the separators of this system.
+    os.symlink(str(Path(points_to)), temporary, target_is_directory=to_directory)
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    elif os.path.lexists(path):
+        path.unlink()
+    os.replace(temporary, path)
+
+
 def install(kit: Path, target: Path, check: bool = False) -> tuple[list[str], int]:
     """Install the kit into ``target``. Return report lines and the number of
     changes made. When ``check`` is set, or when a link could not be created,
@@ -140,16 +177,17 @@ def install(kit: Path, target: Path, check: bool = False) -> tuple[list[str], in
         source = Path(os.path.normpath(relative.parent / points_to)).as_posix()
         if leads_to(path, wanted):
             report.append(f"unchanged {name} (it is {source})")
-        elif not os.path.lexists(path):
+        elif not os.path.lexists(path) or left_by_the_kit(path, points_to):
             pending += 1
+            done = f"linked {name} -> {points_to}"
+            if os.path.lexists(path):
+                done = f"replaced {name}, left by an earlier version of the kit, with a link -> {points_to}"
             if check:
-                report.append(f"would link {name} -> {points_to}")
+                report.append("would have " + done)
                 continue
             try:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                # A relative target, written with the separators of this system.
-                os.symlink(str(Path(points_to)), path, target_is_directory=wanted.is_dir())
-                report.append(f"linked {name} -> {points_to}")
+                place_link(path, points_to, wanted.is_dir())
+                report.append(done)
             except (OSError, NotImplementedError) as error:
                 failed.append(f"could not link {name} -> {points_to}: {error}. No copy was made. {LINK_HELP}")
         elif relative == Path("CLAUDE.md") and path.is_file():
@@ -161,11 +199,15 @@ def install(kit: Path, target: Path, check: bool = False) -> tuple[list[str], in
                 report.append("would extend CLAUDE.md" if check else "extended CLAUDE.md")
                 if not check:
                     write_text(path, path.read_text(encoding="utf-8").rstrip("\n") + "\n\n" + CLAUDE_IMPORT + "\n")
-        else:
+        elif path.is_dir() and not path.is_symlink():
             report.append(
-                f"kept {name} (it belongs to this project and is not a link to {points_to}). "
-                f"Claude Code reads {name}: move what it holds to {source} and replace it with that link."
+                f"kept {name} (a directory of this project). Claude Code reads it, so it does not see the "
+                f"factory skills. Move this project's own skills to {source}, delete what is left and replace "
+                f"the directory with a link to {points_to}. A file marked '{STUB_MARKER}' is a pointer left by "
+                "an earlier version of the kit, not a skill: delete it, never move it."
             )
+        else:
+            report.append(f"kept {name} (it is not a link to {points_to}; not replaced)")
 
     report.extend(failed)
     return report, pending

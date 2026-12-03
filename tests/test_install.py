@@ -11,6 +11,7 @@ from unittest import mock
 from helpers import KIT, can_link, factory, installer, skill_text, write
 
 LINKS = {"CLAUDE.md": "AGENTS.md", ".claude/skills": "../.agents/skills"}
+STUB = installer.STUB_MARKER
 needs_links = unittest.skipUnless(can_link(), "this system does not let the tests create a symbolic link")
 
 
@@ -108,7 +109,7 @@ class InstallTest(unittest.TestCase):
             report, _ = self.install()
         kept = [line for line in report if line.startswith("kept .claude/skills")]
         self.assertEqual(len(kept), 1, report)
-        self.assertIn("move what it holds to .agents/skills and replace it with that link", kept[0])
+        self.assertIn("Move this project's own skills to .agents/skills", kept[0])
         self.assertFalse((self.target / ".claude/skills").is_symlink())
         self.assertEqual(own.read_text(encoding="utf-8"), skill_text("own", 5))
         self.assertEqual(sorted(p.name for p in (self.target / ".claude/skills").iterdir()), ["own"])
@@ -141,6 +142,57 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(changes, len(LINKS))
         self.assertTrue((self.target / ".claude/skills").is_symlink())
 
+    def earlier_install(self) -> None:
+        """What a version of the kit before the links left: an import file and one pointer file per skill."""
+        write(self.target / "CLAUDE.md", "@AGENTS.md\n")
+        for name in ("plan", "review"):
+            write(self.target / ".claude/skills" / name / "SKILL.md",
+                  f"---\nname: {name}\ndescription: Old.\n---\n{STUB}\nRead `.agents/skills/{name}/SKILL.md`.\n")
+
+    @needs_links
+    def test_what_an_earlier_version_of_the_kit_left_is_replaced_by_the_links(self):
+        self.earlier_install()
+        self.assertEqual(self.install(check=True)[0][-2:], [
+            "would have replaced CLAUDE.md, left by an earlier version of the kit, with a link -> AGENTS.md",
+            "would have replaced .claude/skills, left by an earlier version of the kit, with a link -> ../.agents/skills",
+        ])
+        self.assertFalse((self.target / "CLAUDE.md").is_symlink())
+        report, _ = self.install()
+        self.assertIn("replaced .claude/skills, left by an earlier version of the kit, with a link -> ../.agents/skills", report)
+        for name, points_to in LINKS.items():
+            self.assertEqual(Path(os.readlink(self.target / name)).as_posix(), points_to)
+        # The real skill is what Claude Code reads now, not a pointer to it.
+        self.assertNotIn(STUB, self.read(".claude/skills/review/SKILL.md"))
+        self.assertEqual(self.read(".claude/skills/review/SKILL.md"), (KIT / ".agents/skills/review/SKILL.md").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(p.name for p in (self.target / ".claude").iterdir()), ["skills"])
+        self.assertEqual(self.install()[1], 0)
+
+    def test_pointer_files_next_to_a_skill_of_the_project_are_kept_with_a_warning(self):
+        self.earlier_install()
+        own = write(self.target / ".claude/skills/own/SKILL.md", skill_text("own", 5))
+        report, _ = self.install()
+        kept = [line for line in report if line.startswith("kept .claude/skills")]
+        self.assertEqual(len(kept), 1, report)
+        self.assertIn("delete it, never move it", kept[0])
+        self.assertTrue(own.is_file())
+        self.assertIn(STUB, self.read(".claude/skills/review/SKILL.md"))
+        self.assertNotIn(STUB, self.read(".agents/skills/review/SKILL.md"))
+
+    def test_a_refused_link_leaves_what_an_earlier_version_left(self):
+        self.earlier_install()
+        with mock.patch.object(installer.os, "symlink", refuse):
+            report, _ = self.install()
+        self.assertEqual(sum(line.startswith("could not link") for line in report), len(LINKS))
+        self.assertEqual(self.read("CLAUDE.md"), "@AGENTS.md\n")
+        self.assertIn(STUB, self.read(".claude/skills/review/SKILL.md"))
+        self.assertEqual(sorted(p.name for p in (self.target / ".claude").iterdir()), ["skills"])
+
+    @needs_links
+    def test_an_empty_claude_skills_directory_becomes_the_link(self):
+        (self.target / ".claude/skills").mkdir(parents=True)
+        self.install()
+        self.assertTrue((self.target / ".claude/skills").is_symlink())
+
     def test_a_manifest_link_must_stay_inside_the_project(self):
         for name, points_to in (("../CLAUDE.md", "AGENTS.md"), ("CLAUDE.md", "../AGENTS.md"), (".claude/skills", "../../skills")):
             kit = Path(tempfile.mkdtemp(dir=self._directory.name))
@@ -166,8 +218,8 @@ class InstallTest(unittest.TestCase):
         report, pending = self.install(check=True)
         self.assertGreater(pending, 0)
         self.assertEqual(list(self.target.iterdir()), [])
-        self.assertTrue(all(line.startswith(("would create", "would link")) for line in report), report)
-        self.assertEqual(sum(line.startswith("would link") for line in report), len(LINKS))
+        self.assertTrue(all(line.startswith(("would create", "would have linked")) for line in report), report)
+        self.assertEqual(sum(line.startswith("would have linked") for line in report), len(LINKS))
         self.assertEqual(installer.main([str(self.target), "--check"]), 1)
         self.install()
         self.assertEqual(installer.main([str(self.target), "--check"]), 0)

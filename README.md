@@ -53,9 +53,15 @@ If your project already has one of them, the installer leaves it alone:
 
 - A `CLAUDE.md` of your own keeps its content and gets one line that imports
   `AGENTS.md`.
-- A `.claude/skills` directory of your own is kept, and Claude Code does not
-  see the factory skills until you move your skills to `.agents/skills` and
-  replace the directory with the link. The report says so.
+- A `.claude/skills` directory with skills of your own is kept, and Claude
+  Code does not see the factory skills until you move your skills to
+  `.agents/skills` and replace the directory with the link. The report says
+  so.
+
+The one thing it replaces is what an earlier version of this kit generated
+there and what holds nothing of yours: a `CLAUDE.md` that is only the import
+line, and a `.claude/skills` directory of nothing but pointer files marked
+`<!-- factory:stub -->`.
 
 **Windows.** Git and Python create symbolic links on Windows only with
 Developer Mode turned on (or as administrator) and
