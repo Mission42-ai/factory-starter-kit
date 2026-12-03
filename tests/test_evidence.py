@@ -85,11 +85,31 @@ class CollectTest(unittest.TestCase):
         result = self.collect([comment(7, note("scope", "Old."), created="2026-05-30T23:59:59Z")])
         self.assertEqual(result["items"], [])
 
+    def test_an_item_is_named_by_its_comment_and_its_position(self):
+        one = comment(7, verdict("- [note] [scope] One. Evidence: a.", "- [note] [correctness] Two. Evidence: b."))
+        result = self.collect([one])
+        self.assertEqual([i["id"] for i in result["items"]], [f"{one['html_url']} item 1", f"{one['html_url']} item 2"])
+
+    def test_a_note_keeps_its_position_when_an_earlier_one_has_an_unknown_category(self):
+        one = comment(7, note("vibes", "Hm.") + "Intervention [scope]: Two.\n")
+        self.assertEqual([i["id"] for i in self.collect([one])["items"]], [f"{one['html_url']} item 2"])
+
     def test_addressed_evidence_is_left_out_and_counted(self):
         first, second = comment(7, note("scope", "One."), key=1), comment(8, note("scope", "Two."), key=2)
-        result = self.collect([first, second], addressed=[first["html_url"]])
+        result = self.collect([first, second], addressed=[f"{first['html_url']} item 1"])
         self.assertEqual([i["number"] for i in result["items"]], [8])
         self.assertEqual(result["already_addressed"], 1)
+
+    def test_only_the_addressed_finding_of_a_comment_is_left_out(self):
+        # One verdict, three findings, two patterns: the addressed pattern takes the first and the third.
+        mixed = comment(7, verdict("- [note] [missing-test] No test for the error path. Evidence: a.",
+                                   "- [blocking] [scope] Renames a module. Evidence: b.",
+                                   "- [note] [missing-test] No test for the empty input. Evidence: c."))
+        url = mixed["html_url"]
+        result = self.collect([mixed], addressed=[f"{url} item 1", f"{url} item 3"])
+        self.assertEqual([(i["id"], i["category"]) for i in result["items"]], [(f"{url} item 2", "scope")])
+        self.assertEqual(result["already_addressed"], 2)
+        self.assertEqual(result["by_category"], {"scope": {"items": 1, "pull_requests_or_issues": [7]}})
 
     def test_a_malformed_verdict_is_reported_not_counted(self):
         broken = comment(7, verdict().replace("Round: 1", "Round: one"))
@@ -147,6 +167,25 @@ class CommandTest(unittest.TestCase):
         code, _, err = self.run_command(FakeGitHub([]))
         self.assertEqual(code, 2)
         self.assertIn("is not a valid dream state", err)
+
+    def test_a_state_that_lists_a_whole_comment_is_an_error(self):
+        # A bare comment link would hide every finding of that comment, or none.
+        link = "https://github.com/octo/project/pull/7#issuecomment-70"
+        write(self.root / ".agents/factory/dream-state.json", json.dumps({"addressed": [{"evidence": [link]}]}))
+        code, _, err = self.run_command(FakeGitHub([]))
+        self.assertEqual(code, 2)
+        self.assertIn("item ids as this script prints them", err)
+
+    def test_the_state_filters_the_items_of_the_command(self):
+        one = comment(7, verdict("- [note] [scope] One. Evidence: a.", "- [note] [correctness] Two. Evidence: b."))
+        state = {"addressed": [{"date": "2026-06-20", "pattern": "x", "pull_request": "https://github.com/octo/project/pull/9",
+                                "evidence": [f"{one['html_url']} item 1"]}]}
+        write(self.root / ".agents/factory/dream-state.json", json.dumps(state))
+        code, out, _ = self.run_command(FakeGitHub([one]))
+        self.assertEqual(code, 0)
+        result = json.loads(out)
+        self.assertEqual([i["category"] for i in result["items"]], ["correctness"])
+        self.assertEqual(result["already_addressed"], 1)
 
     def test_the_kit_ships_an_empty_state(self):
         self.assertEqual(evidence.read_state(KIT), {"addressed": []})
