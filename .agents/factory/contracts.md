@@ -183,6 +183,11 @@ receives only the prompt, or a new headless session such as
 `claude -p "<prompt>"` or `codex exec "<prompt>"`. A session that cannot start
 another one sets `needs-human` and says which prompt to run.
 
+Sessions that run at the same time do not share a working tree. A session
+that changes files works in a worktree of its own, made with
+`git worktree add`, whenever another session may use the same clone, and
+removes it when it stops.
+
 ## Session cap
 
 `AGENTS.md` holds the line `Factory session cap: 2`. It is the largest number

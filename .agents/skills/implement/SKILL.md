@@ -23,8 +23,8 @@ GitHub. Formats, labels, checks and prompts are defined in
    the `plan` skill.
 3. **Claim the issue** with a claim comment. Renew the claim before it
    expires.
-4. **Work on the issue's branch.** Open the pull request with your first
-   push, so that the state is visible.
+4. **Work on the issue's branch,** in a worktree of your own if other
+   sessions may use this clone. Open the pull request with your first push.
 5. **Make each acceptance criterion true and prove it.** Proof is a test, a
    command with its output, or what you saw when you used the running
    application. Run the project's own tests and checks before every push.
