@@ -39,6 +39,9 @@ review_by: 2027-01-31
 | `review_by` | no | Date after which the page should be checked against the code. |
 | `superseded_by` | superseded decisions | Path of the replacing decision, relative to `docs/wiki`. |
 
+A page whose status is `superseded`, `deprecated` or `answered` is history.
+The validator no longer checks its `covers` and `review_by`.
+
 ## Types
 
 Use `##` headings with exactly these names. Add an optional section only when

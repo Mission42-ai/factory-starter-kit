@@ -172,6 +172,14 @@ class SupersedeTest(WikiCase):
         self.assertIn("- [Polling](decisions/polling.md) (superseded): ", index)
         self.assertIn("- [Webhooks](decisions/webhooks.md): ", index)
 
+    def test_a_retired_page_is_no_longer_checked_against_the_code(self):
+        self.add("decisions/webhooks.md", self.new)
+        self.add("decisions/polling.md", page("decision", "Polling", DECISION, status="superseded",
+                                              superseded_by="decisions/webhooks.md",
+                                              covers="src/removed.py", review_by="2020-01-01"))
+        self.assertEqual(self.errors(), [])
+        self.assertEqual(self.notices(), [])
+
     def test_a_superseded_decision_needs_an_existing_successor(self):
         self.assertTrue(any("needs 'superseded_by'" in e for e in self.errors()))
 

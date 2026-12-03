@@ -36,6 +36,7 @@ TYPES = {
     "glossary": ("glossary.md", ("current",), (), "Glossary"),
 }
 NEEDS_EVIDENCE = ("decision", "topic")
+RETIRED = ("superseded", "deprecated", "answered")  # history: kept, no longer checked against the code
 REQUIRED_FIELDS = ("type", "title", "description", "status")
 
 LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)\)")
@@ -147,6 +148,9 @@ def wiki_links(root: Path, page: Page) -> list[str]:
 
 
 def covered_paths(page: Page) -> list[str]:
+    """The code paths a page describes. A retired page describes none any more."""
+    if page.field("status") in RETIRED:
+        return []
     return [part.strip() for part in page.field("covers").split(",") if part.strip()]
 
 
@@ -159,7 +163,7 @@ def render_index(pages: list[Page]) -> str:
         lines += [f"## {title}", ""]
         for page in of_kind:
             status = page.field("status")
-            marker = f" ({status})" if status in ("superseded", "deprecated", "answered") else ""
+            marker = f" ({status})" if status in RETIRED else ""
             lines.append(f"- [{page.field('title')}]({page.relative}){marker}: {page.field('description')}")
         lines.append("")
     return "\n".join(lines).rstrip("\n") + "\n"
@@ -241,7 +245,7 @@ def validate(root: Path, base: str | None = None, today: datetime.date | None = 
             except ValueError:
                 findings.error(where, f"'review_by' must be a date like 2026-01-31, found '{review_by}'")
             else:
-                if due < today:
+                if due < today and page.field("status") not in RETIRED:
                     findings.notice(where, f"past its review date {review_by}: check the page against the code")
 
     index_path = wiki / "index.md"
