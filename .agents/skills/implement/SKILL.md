@@ -21,8 +21,8 @@ GitHub. Formats, labels, checks and prompts are defined in
    has not told you that session stopped, if an issue it depends on is still
    open, or if it has no acceptance criteria. Missing criteria are a job for
    the `plan` skill.
-3. **Claim the issue** with a claim comment. Renew the claim before it
-   expires.
+3. **Claim the issue** with a claim comment. Renew it before it expires;
+   end it when you stop.
 4. **Work on the issue's branch,** in a worktree of your own if other
    sessions may use this clone. Open the pull request with your first push.
 5. **Make each acceptance criterion true and prove it.** Proof is a test, a
@@ -38,7 +38,7 @@ GitHub. Formats, labels, checks and prompts are defined in
    states its evidence. A criterion you cannot meet stays open; go to step 11.
 9. **Hand over to review.** When every check except the verdict is green,
    start a new session with the review prompt and nothing else. Add no
-   summary, no hint and no request. Never review your own change.
+   summary, hint or request. Never review your own change.
 10. **Act on the verdict.** After `changes-required`, fix every blocking
     finding, push, and start a new review session. Fix a note when it is
     cheap; otherwise leave it. After a `pass` with all checks green: if the

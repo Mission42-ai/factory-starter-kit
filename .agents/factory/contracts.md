@@ -141,9 +141,11 @@ The role is `implement` or `review`. A claim holds back only sessions of its
 own role: a review does not stop the implementing session, nor the other way
 round. The time is UTC, at most one hour ahead, and is renewed with a new
 comment. An open issue whose newest `implement` claim has expired, or that
-has none, is not being worked on. A session ends when it
-likes, so a claim can outlive it: when the human says that the claiming
-session has stopped, the next session takes over with a claim of its own.
+has none, is not being worked on. A session that stops on purpose, for
+example to wait for the human, ends its claim with a new claim comment whose
+time is the current time. A session can also end without notice, so a claim
+can outlive it: when the human says that the claiming session has stopped,
+the next session takes over with a claim of its own.
 
 ## Steward summary
 
