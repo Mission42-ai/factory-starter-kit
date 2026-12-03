@@ -137,9 +137,11 @@ A session that works on an issue says so in a comment on that issue:
 Claim: implement until 2026-01-12T16:00:00Z
 ```
 
-The role is `implement` or `review`. The time is UTC, at most one hour ahead,
-and is renewed with a new comment. An open issue whose newest claim has
-expired, or that has none, is not being worked on. A session ends when it
+The role is `implement` or `review`. A claim holds back only sessions of its
+own role: a review does not stop the implementing session, nor the other way
+round. The time is UTC, at most one hour ahead, and is renewed with a new
+comment. An open issue whose newest `implement` claim has expired, or that
+has none, is not being worked on. A session ends when it
 likes, so a claim can outlive it: when the human says that the claiming
 session has stopped, the next session takes over with a claim of its own.
 

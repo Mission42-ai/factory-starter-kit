@@ -23,7 +23,7 @@ summary. Formats, labels and prompts are defined in
 3. **Close finished programs.** Close a program only when all its sub-issues
    are closed and every one of its criteria is ticked.
 4. **List the work that could start.** An issue qualifies when it is open, has
-   no `needs-human`, has no claim that is still valid, and was not started by
+   no `needs-human`, has no valid `implement` claim, and was not started by
    an earlier summary of today. A pull request with a `pass` for its head
    commit and green checks on a `merge:human` issue is finished work: it
    waits for the human's merge and is not started. In this order:
