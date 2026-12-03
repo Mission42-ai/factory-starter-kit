@@ -60,6 +60,14 @@ class BudgetTest(TemporaryProject):
         self.assertEqual(code, 1)
         self.assertIn("'name' must be 'hello'", err)
 
+    def test_a_description_spread_over_several_lines_is_rejected(self):
+        write(self.root / ".agents/skills/hello/SKILL.md",
+              "---\nname: hello\ndescription: >-\n  Says hello.\n  Use when asked.\n---\nHi.\n")
+        for command in (["budget"], ["stubs", "--check"], ["stubs", "--write"]):
+            code, _, err = run(self.root, *command)
+            self.assertEqual(code, 1, command)
+            self.assertIn("'description' must be one non-empty line", err)
+
     def test_missing_front_matter_is_reported(self):
         write(self.root / ".agents/skills/hello/SKILL.md", "Just text.\n")
         code, _, err = run(self.root, "budget")

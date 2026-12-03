@@ -87,7 +87,7 @@ def read_skills(root: Path) -> list[Skill]:
         description = unquote(raw_description)
         if name != path.parent.name:
             raise FactoryError(f"{source}: 'name' must be '{path.parent.name}', found '{name}'")
-        if not description:
+        if not description or description[0] in ">|":
             raise FactoryError(f"{source}: 'description' must be one non-empty line")
         if len(description) > DESCRIPTION_LIMIT:
             raise FactoryError(f"{source}: 'description' is longer than {DESCRIPTION_LIMIT} characters")

@@ -12,7 +12,8 @@ other file links to this one instead of repeating it.
 | `merge:human` | A human merges. |
 | `needs-human` | The work waits for a human decision. Nothing starts it. |
 
-An issue without a merge label is `merge:human`. These changes are always
+The merge label is set on the issue, not on the pull request. An issue without
+a merge label is `merge:human`. These changes are always
 `merge:human`: data migrations and deletions; login, permissions and secrets;
 payments; public interfaces; deployment and CI; skills, checks and `AGENTS.md`.
 A reviewer may raise `merge:auto` to `merge:human`, never the reverse.
