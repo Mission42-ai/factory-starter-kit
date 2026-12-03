@@ -26,8 +26,12 @@ def verdict(commit: str = HEAD, outcome: str = "pass", review_round: int = 1) ->
     )
 
 
-def comment(body: str, association: str = "OWNER") -> dict:
-    return {"body": body, "author_association": association}
+def comment(body: str, login: str = "owner", kind: str = "User") -> dict:
+    return {"body": body, "user": {"login": login, "type": kind}}
+
+
+def trusted(candidate: dict) -> bool:
+    return candidate["user"]["login"] in ("owner", "review-app[bot]")
 
 
 ISSUE_BODY = """**Intent.** Something.
@@ -127,7 +131,7 @@ class CriteriaTest(unittest.TestCase):
 
 class VerdictTest(unittest.TestCase):
     def judge(self, comments, head: str = HEAD):
-        return checks.judge_verdict(comments, head, CATEGORIES, PROMPT)
+        return checks.judge_verdict(comments, head, CATEGORIES, PROMPT, trusted)
 
     def test_a_pass_for_the_head_commit_passes(self):
         result = self.judge([comment("Nice work."), comment(verdict())])
@@ -163,12 +167,48 @@ class VerdictTest(unittest.TestCase):
         self.assertIn("malformed", result.message)
 
     def test_a_verdict_from_someone_without_write_access_is_ignored(self):
-        for association in ("NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR"):
-            result = self.judge([comment(verdict(), association)])
-            self.assertFalse(result.ok, association)
-            self.assertIn("No review verdict yet.", result.message)
-        for association in ("OWNER", "MEMBER", "COLLABORATOR"):
-            self.assertTrue(self.judge([comment(verdict(), association)]).ok, association)
+        result = self.judge([comment(verdict(), login="stranger")])
+        self.assertFalse(result.ok)
+        self.assertIn("No review verdict yet.", result.message)
+        earlier = comment(verdict(outcome="changes-required"))
+        self.assertFalse(self.judge([earlier, comment(verdict(review_round=2), login="stranger")]).ok)
+
+
+class TrustTest(unittest.TestCase):
+    def setUp(self):
+        self.github = checks.GitHub(REPO, "token")
+        self.asked = []
+        permissions = {"owner": "admin", "maintainer": "maintain", "writer": "write", "reader": "read"}
+
+        def request(method, path, data=None):
+            self.asked.append(path)
+            login = path.split("/")[1]
+            return {"permission": permissions[login]} if login in permissions else None
+
+        self.github.request = request
+
+    def test_write_access_is_what_counts(self):
+        for login, expected in (("owner", True), ("maintainer", True), ("writer", True),
+                                ("reader", False), ("stranger", False)):
+            self.assertEqual(self.github.is_trusted(comment("x", login=login)), expected, login)
+
+    def test_the_author_association_is_not_used(self):
+        hidden_member = dict(comment("x", login="owner"), author_association="NONE")
+        claimed_owner = dict(comment("x", login="stranger"), author_association="OWNER")
+        self.assertTrue(self.github.is_trusted(hidden_member))
+        self.assertFalse(self.github.is_trusted(claimed_owner))
+
+    def test_an_installed_app_is_trusted_without_a_lookup(self):
+        self.assertTrue(self.github.is_trusted(comment("x", login="review-app[bot]", kind="Bot")))
+        self.assertEqual(self.asked, [])
+
+    def test_each_author_is_looked_up_once(self):
+        for _ in range(3):
+            self.github.is_trusted(comment("x", login="writer"))
+        self.assertEqual(self.asked, ["collaborators/writer/permission"])
+
+    def test_a_comment_without_an_author_is_not_trusted(self):
+        self.assertFalse(self.github.is_trusted({"body": "x", "user": None}))
 
 
 class AffectedPullsTest(unittest.TestCase):
@@ -221,6 +261,9 @@ class FakeGitHub:
 
     def open_pulls(self):
         return list(self.pulls.values())
+
+    def is_trusted(self, candidate):
+        return trusted(candidate)
 
     def set_status(self, sha, context, result, target_url):
         self.statuses.append((sha, context, result.state, result.message))

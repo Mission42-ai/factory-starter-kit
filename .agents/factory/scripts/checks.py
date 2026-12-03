@@ -33,7 +33,7 @@ import factory  # noqa: E402  (the sibling script)
 
 CONTEXT_PREFIX = "factory/"
 STATUS_LIMIT = 140
-TRUSTED_ASSOCIATIONS = ("OWNER", "MEMBER", "COLLABORATOR")
+WRITE_PERMISSIONS = ("admin", "maintain", "write")
 CLOSING = re.compile(
     r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+"
     r"(?:(?P<repo>[\w.-]+/[\w.-]+)?#|https://github\.com/(?P<url_repo>[\w.-]+/[\w.-]+)/issues/)"
@@ -124,14 +124,13 @@ def judge_criteria(number: int, body: str, labels: list[str]) -> Result:
     return Result(True, f"All acceptance criteria of issue #{number} are ticked.{waiting}")
 
 
-def judge_verdict(comments: list[dict], head: str, categories: list[str], review_prompt: str) -> Result:
-    """Judge the newest verdict comment written by someone with write access."""
+def judge_verdict(comments: list[dict], head: str, categories: list[str], review_prompt: str, is_trusted) -> Result:
+    """Judge the newest verdict comment whose author ``is_trusted(comment)``."""
     start = f"Start a review session with: {review_prompt}"
     verdicts = [
         comment
         for comment in comments
-        if factory.VERDICT_MARKER in (comment.get("body") or "")
-        and comment.get("author_association") in TRUSTED_ASSOCIATIONS
+        if factory.VERDICT_MARKER in (comment.get("body") or "") and is_trusted(comment)
     ]
     if not verdicts:
         return Result(False, f"No review verdict yet. {start}")
@@ -188,6 +187,7 @@ class GitHub:
         self.repository = repository
         self.token = token
         self.api = api.rstrip("/")
+        self._permissions: dict[str, str] = {}
 
     def request(self, method: str, path: str, data: dict | None = None):
         request = urllib.request.Request(
@@ -234,6 +234,25 @@ class GitHub:
     def open_pulls(self) -> list[dict]:
         return self.pages("pulls?state=open")
 
+    def is_trusted(self, comment: dict) -> bool:
+        """Whether the author may write to the repository.
+
+        An app can only comment where an owner installed it, so it is trusted.
+        A person is trusted with write access. The comment's own
+        ``author_association`` is not used: it hides private memberships from
+        the token a workflow gets.
+        """
+        user = comment.get("user") or {}
+        login = user.get("login")
+        if not login:
+            return False
+        if user.get("type") == "Bot":
+            return True
+        if login not in self._permissions:
+            answer = self.request("GET", f"collaborators/{login}/permission")
+            self._permissions[login] = (answer or {}).get("permission", "none")
+        return self._permissions[login] in WRITE_PERMISSIONS
+
     def set_status(self, sha: str, context: str, result: Result, target_url: str | None) -> None:
         description = result.message
         if len(description) > STATUS_LIMIT:
@@ -277,7 +296,8 @@ def check_review_verdict(github: GitHub, pull: dict, root: Path) -> Result:
     prompts = {row[0]: row[1].strip("`") for row in factory.read_table(contracts, "Session prompts")}
     prompt = prompts["Review"].replace("<pull request URL>", pull["html_url"])
     return judge_verdict(
-        github.comments(pull["number"]), pull["head"]["sha"], factory.finding_categories(root), prompt
+        github.comments(pull["number"]), pull["head"]["sha"], factory.finding_categories(root), prompt,
+        github.is_trusted,
     )
 
 

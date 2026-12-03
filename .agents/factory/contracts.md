@@ -53,7 +53,7 @@ A red status says in its description what to do next. To judge a pull request
 without waiting for the workflow, run
 `python3 .agents/factory/scripts/checks.py <check> --pr <number>`, where
 `<check>` is the part after `factory/`. Only a verdict written by someone with
-write access to the repository counts.
+write access to the repository, or by an app installed in it, counts.
 
 ## Review verdict
 
