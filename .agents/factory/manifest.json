@@ -1,6 +1,8 @@
 {
   "copy": [
     ".agents/factory",
+    ".agents/skills",
+    ".claude/skills",
     ".github/ISSUE_TEMPLATE/factory-issue.md",
     ".github/ISSUE_TEMPLATE/factory-program.md"
   ]
