@@ -48,6 +48,20 @@ never got that far: the session of step 14 read the pull request against the
 issue first and stopped. The blocking round of this run is the one in step
 12, which nobody planned.
 
+## A run started by a schedule
+
+In both passes the human started the steward by hand. Afterwards one of the
+kit's authors scheduled it on the machine of the trial, a Mac, with the
+command of the scheduling reference; the model and the allowed tools of the
+trial were added to it.
+
+| # | Step | Started by | Result |
+|---|---|---|---|
+| 18 | Steward | A cron entry. | Failed at `git pull`. On macOS, cron runs outside the login session and cannot read the keychain that holds the GitHub sign-in. Nothing was started, and the log shows the error. |
+| 19 | Steward | A launch agent in the human's login session, at a set time, with the same command. | Ran. Only the factory log was open, so it started nothing and wrote a summary with `none` on every line. It skipped the dream, because summaries of the same day existed. Its output named the open Renovate pull request and a sign-in that ends within days. |
+
+The schedule was removed after step 19.
+
 ## How the steps were started
 
 - **By the loop:** every review session (by the implement session that
@@ -64,6 +78,9 @@ issue first and stopped. The blocking round of this run is the one in step
   command that the scheduling reference gives for cron. Step 3 was started by
   hand too, because no steward had run yet; the setup prints the prompt for
   that.
+- **By a schedule:** the steward in step 19. It had nothing to start, so
+  every session in this record was started by a steward that the human had
+  started.
 
 ## Where the human had to act
 
@@ -72,7 +89,7 @@ Beyond approving plans and merging `merge:human` pull requests:
 | # | Step | What the human did | Why | What became of it |
 |---|---|---|---|---|
 | 1 | 2 | Confirmed three settings and declined one. | The setup asks before every setting. | Intended. |
-| 2 | 4, 13 | Started the steward by hand. | The human had declined the schedule in step 2. | Not a defect. No run was started by a schedule; the README lists that as not exercised. |
+| 2 | 4, 13 | Started the steward by hand. | The human had declined the schedule in step 2. | Not a defect. Step 19 is a run started by a schedule. |
 | 3 | 7 | Ran the server and pasted the output. | The machine of the trial had no Node, so the session could not prove the criterion. It escalated with the exact commands. | The README now says that the machine that runs the sessions needs the project's toolchain. |
 | 4 | 8, 9 | Said that the earlier session had stopped. | The session of step 6 had stopped on purpose, and its claim was valid for the rest of its hour. | Fixed in the kit: a session that stops on purpose ends its claim ([#23](https://github.com/Mission42-ai/factory-starter-kit/pull/23)). The sessions of steps 12 and 16 did. |
 | 5 | 13 | Waited about an hour before starting the steward. | The sessions of step 10 ran with the older kit and left an implement and a review claim on #11 when they stopped. | The same fix as point 4. With the finished kit, the sessions of steps 12 and 17 ended their claims. |
@@ -80,13 +97,15 @@ Beyond approving plans and merging `merge:human` pull requests:
 | 7 | 12 | Wrote an issue that lists every path to copy. | The installer never overwrites, so it cannot update. | Filed as [#25](https://github.com/Mission42-ai/factory-starter-kit/issues/25). |
 | 8 | 15 | Read the steward's output to find the question, and answered on the issue. | A refused command left no trace on GitHub. | The scheduling reference now tells the human to read the log of the first runs for refused commands and to allow them. Whether a session should also fall back to a simpler command is part of [#26](https://github.com/Mission42-ai/factory-starter-kit/issues/26). |
 | 9 | 16, 17 | Unlocked the signing key and started the implement prompt again (step 17). | Signed commits needed the human's approval. | The scheduling reference now says that the machine needs a signing setup that works with nobody present. |
+| 10 | 18, 19 | Replaced the cron entry by a launch agent. | Cron on macOS cannot read the keychain, so the scheduled run could not sign in to GitHub. | The scheduling reference now has a part on macOS. |
 
 Renovate opened an onboarding pull request in the scratch repository. It
 closes no issue, so the checks fail on it and the loop leaves it alone.
 
 ## What the run did not show
 
-- A steward run started by a schedule, and a run on a later day.
+- A scheduled steward run that had work to start, and a run on a later
+  day. The scheduled run of step 19 found nothing to start.
 - A dream run that changes something. The one dream run found nothing to
   change. The dream trials with seeded and real evidence are described in
   [#19](https://github.com/Mission42-ai/factory-starter-kit/pull/19).

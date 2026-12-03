@@ -140,9 +140,10 @@ the fixed prompt of its skill. One person answered as the human.
 
 - **Codex.** No skill has run in a Codex session. The skills avoid anything
   specific to one tool, but that is untested.
-- **A schedule.** Every steward run was started by hand with the steward
-  prompt. No cron job or host scheduler has run it, and no run happened on a
-  later day than the one before.
+- **A scheduled run with work to do, and a later day.** One steward run was
+  started by a schedule, a launch agent on macOS, and found nothing to start.
+  Every run that started sessions was started by hand with the steward
+  prompt, and no run happened on a later day than the one before.
 - **Sessions started as new processes.** The steward and the implement
   sessions started their follow-up sessions as subagents that received only
   the fixed prompt.

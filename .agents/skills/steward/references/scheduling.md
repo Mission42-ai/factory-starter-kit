@@ -35,6 +35,19 @@ output of every step to `.steward.log`, so a failed `git pull` shows up
 there too. Add `.steward.log` to `.gitignore`. On Windows, use Task
 Scheduler with the same command.
 
+## macOS
+
+Cron on macOS runs outside your login session and cannot read the keychain.
+If `git`, `gh` or your host keep their sign-in there, the run fails at the
+first step that needs it, for example at `git pull` with `could not read
+Username`. Use a launch agent instead. Put the command line from above into
+a script. Write a property list in `~/Library/LaunchAgents` that names the
+script under `ProgramArguments`, a `PATH` that finds `git`, `gh` and your
+host under `EnvironmentVariables`, and the time under
+`StartCalendarInterval`. Load it once with
+`launchctl bootstrap gui/$(id -u) <file>`. It runs only while you are logged
+in.
+
 ## A scheduler built into your host
 
 If your version of Claude Code or Codex can run a prompt on a schedule, create
