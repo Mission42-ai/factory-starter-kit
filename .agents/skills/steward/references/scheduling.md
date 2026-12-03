@@ -7,6 +7,11 @@ it by hand before you schedule it. Claude Code, for example, ignores a
 project's permission settings in a headless session until you have opened the
 project once interactively and accepted its trust prompt.
 
+The sessions the steward starts do the writing. Where the host starts them as
+subagents of the steward's session, they have that session's permissions:
+allow it to edit files, commit and push, or implementation stops at the first
+file.
+
 ## Any machine with cron
 
 ```text

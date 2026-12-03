@@ -27,10 +27,11 @@ summary. Formats, labels and prompts are defined in
    an earlier summary of today. A pull request with a `pass` for its head
    commit and green checks on a `merge:human` issue is finished work: it
    waits for the human's merge and is not started. In this order:
-   - stalled work: the issue already has a branch or a pull request;
+   - stalled work: the issue already has a branch or a pull request, in a
+     program or not;
    - new work: a sub-issue of a program that has not been started, when every
-     issue it depends on is closed.
-   An issue that belongs to no program is started by the human, not by you.
+     issue it depends on is closed. New work outside a program is started by
+     the human, not by you.
 5. **Start sessions.** For each listed issue, up to the session cap, start a
    new session with the implement prompt and nothing else. Whatever is over
    the cap waits for tomorrow.
