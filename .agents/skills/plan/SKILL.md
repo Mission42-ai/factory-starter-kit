@@ -91,8 +91,10 @@ sub-issue, and fill in the parts table:
 
 `gh api repos/{owner}/{repo}/issues/<program number>/sub_issues -F sub_issue_id=<id of the part>`
 
-The id is the `id` field of the part, not its number. End with the links and
-with the prompt that implements the first part that is not blocked.
+The id is the number that
+`gh api repos/{owner}/{repo}/issues/<part number> --jq .id` prints: not the
+issue number, and not the node id that `gh issue view` shows. End with the
+links and with the prompt that implements the first part that is not blocked.
 
 ## Credit
 
