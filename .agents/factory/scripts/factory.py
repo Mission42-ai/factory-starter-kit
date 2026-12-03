@@ -206,6 +206,21 @@ def read_table(contracts: str, heading: str) -> list[list[str]]:
     return rows[2:]
 
 
+def session_prompt(root: Path, purpose: str, address: str | None) -> str:
+    """The fixed prompt for a purpose, with its address filled in."""
+    contracts = read_text(root / FACTORY_DIR / "contracts.md")
+    prompts = {row[0].lower(): row[1].strip("`") for row in read_table(contracts, "Session prompts")}
+    if purpose not in prompts:
+        raise FactoryError(f"no session prompt for '{purpose}'; known: {', '.join(sorted(prompts))}")
+    prompt = prompts[purpose]
+    placeholders = re.findall(r"<[^>]+>", prompt)
+    if placeholders and not address:
+        raise FactoryError(f"the {purpose} prompt needs the {placeholders[0].strip('<>')}")
+    if address and not placeholders:
+        raise FactoryError(f"the {purpose} prompt takes no address")
+    return prompt.replace(placeholders[0], address) if placeholders else prompt
+
+
 def finding_categories(root: Path) -> list[str]:
     contracts = read_text(root / FACTORY_DIR / "contracts.md")
     return [row[0].strip("`") for row in read_table(contracts, "Finding categories")]
@@ -288,6 +303,9 @@ def main(argv: list[str] | None = None) -> int:
     mode = stubs.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true", help="fail when a stub is missing or stale")
     mode.add_argument("--write", action="store_true", help="write missing or stale stubs")
+    prompt = commands.add_parser("prompt", help="print the fixed prompt that starts a session")
+    prompt.add_argument("purpose", help="implement, review, steward or dream")
+    prompt.add_argument("address", nargs="?", help="URL of the issue or pull request, where the prompt names one")
     verdict = commands.add_parser("verdict", help="parse a review verdict comment into JSON")
     verdict.add_argument("file", nargs="?", help="file with the comment text; standard input if omitted")
     args = parser.parse_args(argv)
@@ -303,6 +321,9 @@ def main(argv: list[str] | None = None) -> int:
             problems = check_stubs(args.root)
             if not problems:
                 print("All stubs are current.")
+        elif args.command == "prompt":
+            print(session_prompt(args.root, args.purpose.lower(), args.address))
+            problems = []
         else:
             text = read_text(Path(args.file)) if args.file else sys.stdin.read()
             print(json.dumps(parse_verdict(text, finding_categories(args.root)), indent=2))

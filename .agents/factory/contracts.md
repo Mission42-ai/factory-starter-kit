@@ -144,6 +144,9 @@ A session is started with exactly one of these sentences and nothing else:
 | Steward | `Use the steward skill.` |
 | Dream | `Use the dream skill.` |
 
+`python3 .agents/factory/scripts/factory.py prompt review <URL>` prints a
+prompt with its address filled in; use its output unchanged.
+
 The new session must not inherit the conversation of the one that starts it.
 Start it from the repository root with the host's own means: a subagent that
 receives only the prompt, or a new headless session such as
