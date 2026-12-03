@@ -17,9 +17,10 @@ GitHub. Formats, labels, checks and prompts are defined in
    newest verdict and the checks, and pick up where the work stopped. Never
    open a second branch or pull request for the same issue.
 2. **Check that work may start.** Stop and say why if the issue has
-   `needs-human`, if another session's claim has not expired, if an issue it
-   depends on is still open, or if it has no acceptance criteria. Missing
-   criteria are a job for the `plan` skill.
+   `needs-human`, if another session's claim has not expired and the human
+   has not told you that session stopped, if an issue it depends on is still
+   open, or if it has no acceptance criteria. Missing criteria are a job for
+   the `plan` skill.
 3. **Claim the issue** with a claim comment. Renew the claim before it
    expires.
 4. **Work on the issue's branch.** Open the pull request with your first
