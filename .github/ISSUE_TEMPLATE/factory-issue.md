@@ -27,4 +27,6 @@ about: One change, delivered by one pull request
 
 **Verification.** How to check the criteria: commands, pages, data.
 
+**Merge.** `merge:human`, because …
+
 **Open questions.** None.

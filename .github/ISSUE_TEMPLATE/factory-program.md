@@ -38,4 +38,6 @@ Each part is a sub-issue of this issue and one pull request.
 
 - Risk, and what limits it.
 
+**Merge.** `merge:human`, because …
+
 **Open questions.** None.
