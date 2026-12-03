@@ -3,6 +3,11 @@
 The formats that skills and checks share. Each is defined here once; every
 other file links to this one instead of repeating it.
 
+Post a comment, a description or an issue text from a file, for example
+`gh issue comment 12 --body-file claim.md`. A text of several lines passed as
+an argument depends on the shell's quoting, and a session with restricted
+permissions may not be allowed to run it.
+
 ## Labels
 
 | Label | Meaning |
