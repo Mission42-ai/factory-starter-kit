@@ -3,6 +3,9 @@
 # The status, not the job result, is what counts: a verdict or a ticked
 # criterion arrives after the pull request's own run has finished.
 #
+# The wiki job is different: it judges the files of the pull request itself,
+# so its result is the job result.
+#
 # To add a check, add a job. Do not edit the existing ones.
 name: factory-checks
 
@@ -52,3 +55,14 @@ jobs:
       - run: python3 .agents/factory/scripts/checks.py review-verdict
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  wiki:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python3 .agents/skills/wiki/scripts/wiki.py validate --base "origin/$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}

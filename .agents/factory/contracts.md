@@ -58,13 +58,21 @@ higher level is a criterion, also under a sub-heading or a bold line. The
 statuses are what count: GitHub may cancel a queued `factory-checks` run when
 a newer one arrives, and the newer one judges the same pull request.
 
-A pull request is judged when its branch contains the workflow, so a branch
-that is older than the installation needs the default branch merged in once.
+When a pull request is opened, edited or pushed to, the workflow of its own
+branch judges it, so a branch that is older than the installation needs the
+default branch merged in once. When a comment or an issue changes, the
+workflow of the default branch judges it, so a change to the checks counts
+for those events only after it is merged.
 A red status says in its description what to do next. To judge a pull request
 without waiting for the workflow, run
 `python3 .agents/factory/scripts/checks.py <check> --pr <number>`, where
 `<check>` is the part after `factory/`. Only a verdict written by someone with
 write access to the repository, or by an app installed in it, counts.
+
+The workflow also has a `wiki` job. In a pull request it runs
+`python3 .agents/skills/wiki/scripts/wiki.py validate` on `docs/wiki` and
+fails on an error, such as a dead link or an outdated index. A notice does
+not fail it, and a project without a wiki passes.
 
 ## Review verdict
 
