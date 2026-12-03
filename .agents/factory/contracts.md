@@ -32,6 +32,9 @@ assumptions. It does not prescribe a technical design.
   Only a `program` issue may hold one.
 - A program lists its parts as GitHub sub-issues. One sub-issue is one pull
   request. A part that needs another says `Depends on #12.`
+- The steward checks a program's own criteria: a time-based one on its due
+  date, any other once all sub-issues are closed. It ticks what it can
+  prove and closes the program when every criterion is ticked.
 
 ## Pull request
 

@@ -15,11 +15,11 @@ summary. Formats, labels and prompts are defined in
 1. **Read the state.** Open issues with their labels, sub-issues and newest
    claim; open pull requests with their checks and newest verdict; the
    session cap in `AGENTS.md`; today's steward summaries, if any. Use UTC.
-2. **Check due criteria.** For every open time-based criterion on a program
-   whose due date has come, do the verification the criterion describes. If
-   it holds, tick it and comment the evidence. If it does not hold or you
-   cannot verify it, leave it open, comment what you found and add
-   `needs-human`.
+2. **Check program criteria.** A time-based criterion is due on its date,
+   any other criterion of a program once all its sub-issues are closed. For
+   each open one that is due, do the verification it describes. If it holds,
+   tick it and comment the evidence. If not, or if you cannot verify it,
+   leave it open, comment what you found and add `needs-human`.
 3. **Close finished programs.** Close a program only when all its sub-issues
    are closed and every one of its criteria is ticked.
 4. **List the work that could start.** An issue qualifies when it is open, has
@@ -40,8 +40,7 @@ summary. Formats, labels and prompts are defined in
    free slot, waiting for the human with the decision that is needed, due
    criteria and their outcome, programs closed. One line each.
 7. **Start the dream.** Last, start one new session with the dream prompt. It
-   does not count toward the cap. Skip this when step 1 found a summary of
-   today: the dream runs once a day.
+   does not count toward the cap. Skip it if a summary of today exists.
 
 ## Limits
 
@@ -56,5 +55,5 @@ summary. Formats, labels and prompts are defined in
 
 ## Schedule
 
-The steward is meant to run once a day without anyone watching.
-[references/scheduling.md](references/scheduling.md) shows how to set that up.
+[references/scheduling.md](references/scheduling.md) shows how to run the
+steward once a day without anyone watching.
