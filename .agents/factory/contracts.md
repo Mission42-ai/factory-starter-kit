@@ -15,7 +15,7 @@ other file links to this one instead of repeating it.
 The merge label is set on the issue, not on the pull request. An issue without
 a merge label is `merge:human`. These changes are always
 `merge:human`: data migrations and deletions; login, permissions and secrets;
-payments; public interfaces; deployment and CI; skills, checks and `AGENTS.md`.
+payments; changes to an existing public interface; deployment and CI; skills, checks and `AGENTS.md`.
 A reviewer may raise `merge:auto` to `merge:human`, never the reverse.
 
 ## Issue
