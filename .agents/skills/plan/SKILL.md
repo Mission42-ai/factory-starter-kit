@@ -49,9 +49,10 @@ assumption.
 
 ## 3. One issue or a program
 
-One issue is one pull request. Plan a program when the work has parts that
-can each be merged and verified on their own, or when it is too large for one
-review. Every part must leave the project working when it is merged alone.
+One issue is one pull request. Plan a program when one goal has parts that
+can each be merged and verified on their own, or when the work is too large
+for one review. Requests that share no goal become separate issues, not a
+program. Every part must leave the project working when it is merged alone.
 State which part depends on which. Put the part that tests the riskiest
 assumption first.
 
