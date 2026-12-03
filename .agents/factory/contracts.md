@@ -143,6 +143,24 @@ expired, or that has none, is not being worked on. A session ends when it
 likes, so a claim can outlive it: when the human says that the claiming
 session has stopped, the next session takes over with a claim of its own.
 
+## Steward summary
+
+Each steward run adds one comment to the open issue titled `Factory log`,
+which the steward creates when it is missing:
+
+```text
+<!-- factory:steward-summary -->
+Steward 2026-01-12
+Started: #14 (stalled), #15 (new)
+Waiting for a free slot: #16
+Waiting for the human: #9, which export format is binding
+Due criteria: #3 "No error for seven days" ticked
+Closed programs: none
+```
+
+A line without entries says `none`. The `Started` lines of today's summaries
+are the record of what was already started today.
+
 ## Session prompts
 
 A session is started with exactly one of these sentences and nothing else:

@@ -1,0 +1,34 @@
+# Running the steward every day
+
+The steward needs a session that starts in the repository root, has the
+GitHub CLI signed in, and may run `gh` and `git` without asking. How you grant
+that depends on your host; set it up once in the host's own settings and test
+it by hand before you schedule it.
+
+## Any machine with cron
+
+```text
+# every day at 06:00, with Claude Code
+0 6 * * * cd /path/to/project && git pull --ff-only && claude -p "Use the steward skill." >> .steward.log 2>&1
+
+# the same with Codex
+0 6 * * * cd /path/to/project && git pull --ff-only && codex exec "Use the steward skill." >> .steward.log 2>&1
+```
+
+Add `.steward.log` to `.gitignore`. On Windows, use Task Scheduler with the
+same command.
+
+## A scheduler built into your host
+
+If your version of Claude Code or Codex can run a prompt on a schedule, create
+one daily run in this repository with the prompt `Use the steward skill.` and
+nothing else. Check the host's documentation for the current way to do this.
+
+## What to check after the first scheduled run
+
+- The repository has a steward summary comment from that run.
+- Sessions the steward started show a claim comment on their issue.
+- Nothing was started for an issue labelled `needs-human`.
+
+The machine that runs the steward is the machine whose sessions do the work.
+If it is off, nothing starts, and the next run picks up where things are.
