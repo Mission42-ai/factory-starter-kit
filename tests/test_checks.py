@@ -65,6 +65,34 @@ class ClosingIssuesTest(unittest.TestCase):
         self.assertEqual(self.numbers("Closes other/repo#12"), [])
         self.assertEqual(self.numbers("This discloses #12"), [])
 
+    def test_code_and_html_comments_close_nothing_as_on_github(self):
+        # GitHub linked exactly #11, #12 and #3 for a description like this one.
+        body = (
+            "Closes #11\n\n"
+            "> Closes #12\n\n"
+            "`Closes #13`\n\n"
+            "<!-- Closes #9 -->\n\n"
+            "```\nCloses #1\n```\n\n"
+            "    Closes #2\n\n"
+            "Text with fixes #3 in a sentence.\n"
+        )
+        self.assertEqual(self.numbers(body), [11, 12, 3])
+
+    def test_quoting_the_advice_of_the_check_does_not_break_it(self):
+        body = "Closes #6\n\nThe status said: `Add a line such as 'Closes #12' to it.`\n"
+        self.assertEqual(self.numbers(body), [6])
+
+    def test_a_fence_ends_only_with_its_own_marks(self):
+        body = "````\n```\nCloses #1\n```\nCloses #2\n````\nCloses #3\n~~~\nCloses #4\n~~~\n"
+        self.assertEqual(self.numbers(body), [3])
+
+    def test_an_indented_line_in_a_list_item_is_not_code(self):
+        self.assertEqual(self.numbers("- Done.\n\n    Closes #7\n"), [7])
+        self.assertEqual(self.numbers("Done.\n\n    Closes #7\n\nCloses #8\n"), [8])
+
+    def test_a_lone_backtick_hides_nothing_beyond_its_paragraph(self):
+        self.assertEqual(self.numbers("A stray ` here.\n\nCloses #5\n\nAnother ` there."), [5])
+
 
 class LinkTest(unittest.TestCase):
     def test_exactly_one_issue_passes(self):
@@ -90,6 +118,10 @@ class LinkTest(unittest.TestCase):
 class CriteriaTest(unittest.TestCase):
     def test_only_boxes_in_the_criteria_section_count(self):
         self.assertEqual(checks.criteria(ISSUE_BODY), [(True, "First result."), (True, "Second result.")])
+
+    def test_an_example_in_a_code_block_is_not_a_criterion(self):
+        body = "**Acceptance criteria**\n\n```\n- [ ] example\n```\n\n- [x] Real.\n- [ ] Top.\n    - [x] Nested.\n"
+        self.assertEqual(checks.criteria(body), [(True, "Real."), (False, "Top."), (True, "Nested.")])
 
     def test_a_heading_works_like_a_bold_label(self):
         body = "## Acceptance criteria\n\n- [ ] One.\n* [X] Two.\n\n## Notes\n\n- [ ] Not a criterion.\n"
@@ -384,6 +416,11 @@ class WorkflowTest(unittest.TestCase):
         contracts = (KIT / ".agents/factory/contracts.md").read_text(encoding="utf-8")
         documented = [row[0].strip("`") for row in checks.factory.read_table(contracts, "Checks")]
         self.assertEqual(sorted(documented), sorted(f"factory/{name}" for name in checks.CHECKS))
+
+    def test_runs_for_one_pull_request_do_not_overtake_each_other(self):
+        self.assertIn("concurrency:", self.text)
+        self.assertIn("github.event.pull_request.number || github.event.issue.number", self.text)
+        self.assertIn("cancel-in-progress: false", self.text)
 
     def test_the_workflow_is_installed_into_a_project(self):
         manifest = json.loads((KIT / ".agents/factory/manifest.json").read_text(encoding="utf-8"))

@@ -43,6 +43,10 @@ CLOSING = re.compile(
 CHECKBOX = re.compile(r"^\s*[-*] \[(?P<mark>[ xX])\] (?P<text>.*)$")
 DUE = re.compile(r"^\(due \d{4}-\d{2}-\d{2}\)")
 SECTION_START = re.compile(r"^\s*(#{1,6}\s+.*|\*\*[^*]+\*\*.*)$")
+FENCE = re.compile(r"^ {0,3}(?P<marks>`{3,}|~{3,})")
+LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
+HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n).)+?(?<!`)\1(?!`)", re.DOTALL)
 
 
 class Result:
@@ -65,10 +69,48 @@ class Result:
 # --- pure rules -------------------------------------------------------------
 
 
+def prose(text: str) -> str:
+    """The text without code and HTML comments.
+
+    GitHub reads no reference and no checkbox there, so the checks do not
+    either. A quotation stays: GitHub does read a closing keyword in it.
+    """
+    kept: list[str] = []
+    fence = ""  # the marks that opened the fenced block we are in
+    code = False  # inside an indented code block
+    in_list = False
+    after_blank = True
+    for line in (text or "").splitlines():
+        opening = FENCE.match(line)
+        if fence:
+            if opening and opening.group("marks").startswith(fence) and not line.strip().strip(fence[0]):
+                fence = ""
+        elif opening:
+            fence = opening.group("marks")
+        elif not line.strip():
+            kept.append("")
+            after_blank = True
+            continue
+        elif line.startswith(("    ", "\t")):
+            # Indented text after a blank line is code, unless it continues a list item.
+            code = code or (after_blank and not in_list)
+            if not code:
+                kept.append(line)
+        else:
+            code = False
+            if LIST_ITEM.match(line):
+                in_list = True
+            elif after_blank:
+                in_list = False
+            kept.append(line)
+        after_blank = False
+    return INLINE_CODE.sub("", HTML_COMMENT.sub("", "\n".join(kept)))
+
+
 def closing_issues(body: str, repository: str) -> list[int]:
     """Numbers of the issues in ``repository`` that the description closes."""
     numbers: list[int] = []
-    for match in CLOSING.finditer(body or ""):
+    for match in CLOSING.finditer(prose(body)):
         named = match.group("repo") or match.group("url_repo")
         if named and named.lower() != repository.lower():
             continue
@@ -82,7 +124,7 @@ def criteria(body: str) -> list[tuple[bool, str]]:
     """The checkboxes of the acceptance criteria section as (ticked, text)."""
     boxes: list[tuple[bool, str]] = []
     inside = False
-    for line in (body or "").splitlines():
+    for line in prose(body).splitlines():
         if SECTION_START.match(line):
             inside = "acceptance criteria" in line.lower()
             continue

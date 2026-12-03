@@ -14,6 +14,12 @@ on:
   issues:
     types: [edited, labeled, unlabeled]
 
+# One run at a time per pull request or issue, in the order of the events, so
+# that an older run cannot overwrite the status a newer one wrote.
+concurrency:
+  group: factory-checks-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
   issues: read
